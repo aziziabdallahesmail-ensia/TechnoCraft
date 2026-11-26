@@ -1,0 +1,162 @@
+# Backend architecture and operations
+
+## Components and ownership
+
+| Component | Responsibility |
+| --- | --- |
+| Supabase `public.training_transactions` | Immutable source records, including their original imperfections |
+| Supabase `public.training_labels` | Merchant-day targets, independent of transaction arrivals |
+| Debezium / Kafka Connect | Initial consistent snapshot, committed source changes, source offsets |
+| Kafka | Seven-day retained source log; one partition per source topic in this deployment |
+| Python consumer | Validation, deduplication, transformation, publication, manual offset commits |
+| `pipeline` schema | Frozen preprocessing artifacts, canonical records, aliases, labels, event ledger, worker state |
+| `feast_offline` schema | Versioned historical feature rows |
+| `feast_online` schema | Feast-managed online feature values |
+| `feast_registry` schema | Feast SQL registry and feature definitions |
+| FastAPI | Authenticated operational status and feature reads |
+
+Source capture is allowlisted to the two public source tables, `pipeline.cdc_heartbeat`,
+and `pipeline.debezium_signal`. Consumer subscriptions include only the two source
+topics. Writing cleaned records or Feast values cannot cause another source event.
+The publication and slot have their own names and do not replace Supabase Realtime's
+publication or replication slot.
+
+## Supabase connectivity
+
+`DATABASE_URL` selects the backend PostgreSQL login, `SETUP_DATABASE_URL` selects
+the schema/publication owner, and `CDC_DATABASE_URL` selects the replication login.
+Store these in the untracked `.env` with SSL enabled and URL-encoded passwords.
+Supabase project URLs, publishable/secret API keys, and JWKS URLs are separate API
+configuration; Debezium and Feast use PostgreSQL connections.
+
+Debezium requires a direct endpoint. Supabase's shared and dedicated poolers do
+not support logical replication. Direct endpoints use IPv6 by default; provide
+IPv6 connectivity to the backend and containers or enable the project's IPv4
+add-on. API access can work while the direct database remains unreachable.
+
+Run `preflight` before hosted schema setup. An IPv6 `Network unreachable` failure
+occurs before authentication and does not establish whether the database password
+or replication permissions are valid. Current deployment checks are recorded in
+[validation.md](validation.md).
+
+## Preprocessing contract
+
+Artifact fitting reads only `source_split='train'` from the database, excludes exact
+duplicate/invalid records, and freezes the global median of observed finite amounts.
+It also freezes sorted category vocabularies and an ordered feature schema. A saved
+artifact version cannot be overwritten with a different checksum. Validation/model
+experiments must fit artifacts within their training split rather than reusing an
+artifact fitted on their validation period.
+
+Processing retains negative/zero/large amounts, imputes missing amounts with the
+frozen median, normalizes category text with NFC and trimming, and handles missing
+and unknown categories explicitly. Quality flags stay metadata. Invalid required
+fields or nonfinite amounts are quarantined. Exact-repeat fingerprints use the
+original seven transaction fields before imputation; source rows remain unchanged.
+The first processed member of a fingerprint group establishes its persisted
+canonical transaction ID. Replays of the retained source log preserve that mapping.
+
+The three categorical fields produce 22 one-hot indicators with the current training
+vocabulary. Five calendar features are extracted: day of month, month, hour, minute,
+second. Amount is passed through as the 28th numeric feature. Identifiers and labels
+are not encoded into the feature vector. Unknown merchants need no vocabulary entry.
+
+The source `transaction_date` is a PostgreSQL timestamp without timezone. Debezium's
+MicroTimestamp integer represents that **wall clock**, not its actual UTC instant.
+The decoder reconstructs the naive wall clock, localizes to Africa/Algiers, and only
+then converts to UTC. Calendar features and label dates retain Algerian local time.
+
+## Delivery and recovery
+
+For each consumed batch, one PostgreSQL transaction persists canonical records,
+source-to-canonical aliases, historical features, label records, and event outcomes.
+Only finite/schema-valid feature values reach the store. After that transaction
+commits, the worker publishes pending canonical feature rows using Feast PushSource
+with `PushMode.ONLINE`, then records successful publication. Kafka offsets are
+committed synchronously only after the entire batch reaches a terminal outcome.
+
+Failure after the historical commit or online publication can cause redelivery.
+Source/version keys, fingerprint uniqueness, and deterministic feature values make
+these repetitions safe. There is no distributed exactly-once claim across Kafka,
+PostgreSQL, and Feast. Invalid data is recorded with safe reason codes; it does not
+block later valid records. Infrastructure failures keep offsets uncommitted and use
+bounded exponential retry delays while maintaining Kafka polling.
+
+One worker holds a PostgreSQL session advisory lock for the writer role; another
+writer cannot start concurrently. A lost lock connection terminates the worker.
+Source processing is insert-only (`r` snapshots and `c` creates). Unexpected updates
+and deletes produce explicit quarantined events for review; correction propagation
+is a later feature. Kafka tombstones are ignored.
+
+### Restart
+
+Restart the affected Compose service. Keep Kafka volumes, connector offsets, and the
+replication slot. `snapshot.mode=initial` resumes its existing position rather than
+resnapshotting on each restart. A consumer detects a committed offset that precedes
+Kafka's earliest retained offset and stops rather than silently skipping the gap.
+
+### Replay and new versions
+
+Stop the normal worker before starting another writer. To replay retained records:
+
+```bash
+docker compose stop worker
+docker compose run --rm worker uv run --frozen --no-dev technocraft replay --group satim-replay-001
+```
+
+Use a new group name for a new replay. Replaying the same preprocessing version
+does not increase canonical record counts. Stop that replay when status shows zero
+lag, then restart the normal worker. Its original offsets are unchanged.
+
+For changed preprocessing, choose a new `PREPROCESSING_VERSION` and consumer group,
+run `fit` and `feast-apply` using the new version, and start its consumer. Each version
+has an independent historical table, Feast view/service, and processing ledger.
+
+If retained Kafka records do not cover the required history, request an incremental
+source snapshot **after the consumer for the target version is active**:
+
+```bash
+docker compose run --rm backend uv run --frozen --no-dev technocraft snapshot --confirm
+```
+
+This writes a Debezium `execute-snapshot` signal; Debezium re-emits current source
+rows. It preserves the existing slot and connector offsets. Snapshot records for an
+already completed version remain idempotent. This rebuild covers the current state
+of the append-only source, not a reconstruction of deleted historical values.
+
+### Publication repair
+
+Ordinary failed publications resume automatically from pending historical rows.
+If an operator deliberately clears Feast online tables while keeping the processing
+ledger, repopulate from historical features using Feast materialization before
+resuming service. Do not treat a completed processing ledger as a signal to erase
+online storage.
+
+## Monitoring and access
+
+`GET /pipeline/status` returns connector/task states without error traces, consumer
+lag by partition, earliest/committed/latest offsets, replication-slot activity and
+retained WAL bytes, source/processed totals, pending publications, worker heartbeats,
+and recent non-snapshot processing p95 latency. Backfill status is derived from
+accounted source rows and ingested label counts. Compare heartbeat age to distinguish
+a caught-up but stopped worker from an actively processing one.
+
+Watch lag and retained WAL while the connector is disconnected. A lost replication
+slot or discarded WAL requires an explicit snapshot/recovery decision; do not drop
+slots as a routine restart procedure. Capture only the intended tables and size WAL
+retention for the actual write rate and outage tolerance.
+
+Masked card identifiers are present only in restricted source records and raw CDC
+topics, where exact-repeat comparison needs them. They are absent from cleaned
+tables, feature tables, API responses, and application logs. Kafka/Connect endpoints
+are restricted to the local Docker network/loopback in this development setup.
+Protect those interfaces, the retained Kafka volume, and the replication credentials
+when deploying elsewhere. Do not expose internal schemas through the Data API.
+
+## References
+
+- [Supabase logical replication](https://supabase.com/docs/guides/database/replication/manual-replication-setup)
+- [Debezium PostgreSQL connector](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)
+- [Feast PostgreSQL offline store](https://docs.feast.dev/reference/offline-stores/postgres)
+- [Feast PostgreSQL online store](https://docs.feast.dev/reference/online-stores/postgres)
+- [Feast PushSource](https://docs.feast.dev/reference/data-sources/push)
