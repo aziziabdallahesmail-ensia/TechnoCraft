@@ -1,1 +1,0 @@
-"""SATIM Platform API."""
