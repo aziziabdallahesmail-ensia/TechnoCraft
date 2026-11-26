@@ -1,0 +1,106 @@
+name: technocraft
+
+x-backend: &backend
+  build: .
+  environment: &backend-env
+    DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable}
+    SETUP_DATABASE_URL: ${SETUP_DATABASE_URL:-${DATABASE_URL:-postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable}}
+    CDC_DATABASE_URL: ${CDC_DATABASE_URL:-${DATABASE_URL:-postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable}}
+    API_TOKEN: ${API_TOKEN:?Set API_TOKEN in .env or your environment}
+    PREPROCESSING_VERSION: ${PREPROCESSING_VERSION:-v1}
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    KAFKA_CONNECT_URL: http://connect:8083
+    KAFKA_TOPIC_PREFIX: ${KAFKA_TOPIC_PREFIX:-satim}
+    KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-satim-features-v1}
+    DEBEZIUM_CONNECTOR_NAME: ${DEBEZIUM_CONNECTOR_NAME:-satim-postgres}
+    DEBEZIUM_SLOT_NAME: ${DEBEZIUM_SLOT_NAME:-satim_backend}
+    DEBEZIUM_PUBLICATION_NAME: ${DEBEZIUM_PUBLICATION_NAME:-satim_backend}
+
+services:
+  postgres:
+    profiles: [local]
+    image: postgres:16.6
+    environment:
+      POSTGRES_PASSWORD: local_development_only
+    command: [postgres, -c, wal_level=logical, -c, max_replication_slots=10, -c, max_wal_senders=10]
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.1.1
+    hostname: kafka
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,EXTERNAL://:59092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:59092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports: ["127.0.0.1:59092:59092"]
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: [CMD-SHELL, "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  connect:
+    image: quay.io/debezium/connect:3.3.1.Final
+    depends_on:
+      kafka: {condition: service_healthy}
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: satim-connect
+      CONFIG_STORAGE_TOPIC: _satim_connect_configs
+      OFFSET_STORAGE_TOPIC: _satim_connect_offsets
+      STATUS_STORAGE_TOPIC: _satim_connect_status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_REST_ADVERTISED_HOST_NAME: connect
+    ports: ["127.0.0.1:18083:8083"]
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:8083/connector-plugins >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    <<: *backend
+    command: [uv, run, --frozen, --no-dev, technocraft, serve, --host, 0.0.0.0]
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    <<: *backend
+    command: [uv, run, --frozen, --no-dev, technocraft, worker]
+    depends_on:
+      kafka: {condition: service_healthy}
+      connect: {condition: service_healthy}
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  postgres-data:
+  kafka-data:
