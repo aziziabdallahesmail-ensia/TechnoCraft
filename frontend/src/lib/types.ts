@@ -134,6 +134,27 @@ export interface Transaction {
 
 export type TransactionList = Page<Transaction>
 
+export type ContextLevel = "higher" | "lower" | "usual"
+
+/** GET /transactions/{id}/context — computed by the backend. */
+export interface TransactionContext {
+  source_id: number
+  merchant_id: string
+  day: string
+  baseline_start: string
+  baseline_end: string
+  baseline_days: number
+  usual: Metrics
+  same_day: Metrics
+  usual_transactions_per_day: number | null
+  amount_ratio: number | null
+  amount_level: ContextLevel | null
+  volume_ratio: number | null
+  volume_level: ContextLevel | null
+  rejection_rate_change: number | null
+  rejection_level: ContextLevel | null
+}
+
 export interface TransactionDetail {
   version: string
   source_id: number

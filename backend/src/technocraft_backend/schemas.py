@@ -167,6 +167,35 @@ class TransactionDetail(Schema):
     transaction: Transaction | None
 
 
+Level = Literal["higher", "lower", "usual"]
+
+
+class TransactionContext(Schema):
+    """How a payment and its day compare with the merchant's own recent activity.
+
+    The reference is the merchant's previous ``baseline_days`` calendar days. Levels use
+    simple operator-facing rules: an amount or daily volume at least 1.5x (or at most
+    0.5x) the usual level is "higher"/"lower"; a daily rejection rate at least five
+    percentage points above usual, on a day with five or more payments, is "higher".
+    """
+
+    source_id: int
+    merchant_id: str
+    day: date
+    baseline_start: date
+    baseline_end: date
+    baseline_days: int
+    usual: Metrics
+    same_day: Metrics
+    usual_transactions_per_day: float | None
+    amount_ratio: float | None
+    amount_level: Level | None
+    volume_ratio: float | None
+    volume_level: Level | None
+    rejection_rate_change: float | None
+    rejection_level: Level | None
+
+
 class Anomaly(Schema):
     """An anomaly episode detected by the AI engine (consecutive flagged merchant-days).
 

@@ -11,6 +11,7 @@ import type {
   Context,
   Dimension,
   DetectionStatus,
+  TransactionContext,
   TransactionDetection,
   FeatureSchema,
   FilterOptions,
@@ -228,6 +229,8 @@ export function createApi(token: string | null) {
         undefined,
         signal
       ),
+    transactionContext: (id: number, signal?: AbortSignal) =>
+      get<TransactionContext>(`/transactions/${id}/context`, undefined, signal),
     transactionDetection: (id: number, signal?: AbortSignal) =>
       get<TransactionDetection>(
         `/transactions/${id}/detection`,

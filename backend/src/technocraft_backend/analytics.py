@@ -25,6 +25,7 @@ from .schemas import (
     Metrics,
     Summary,
     Transaction,
+    TransactionContext,
     TransactionDetail,
     TransactionList,
     TrendPoint,
@@ -455,4 +456,60 @@ class Analytics:
             reason=result.reason,
             quality_flags=result.quality_flags,
             transaction=self.transaction_schema(row) if row else None,
+        )
+
+    BASELINE_DAYS = 28
+
+    def transaction_context(self, source_id):
+        """Compare a payment and its day with the merchant's previous 28 days."""
+        detail = self.transaction_detail(source_id)
+        tx = detail.transaction
+        if tx is None:
+            raise HTTPException(404, "Transaction is not part of the clean dataset")
+        day = tx.transaction_day
+        start = day - timedelta(days=self.BASELINE_DAYS)
+        end = day - timedelta(days=1)
+        usual = self.metrics(
+            ActivityFilters(merchant_id=tx.merchant_id, start_date=start, end_date=end)
+        )
+        same_day = self.metrics(
+            ActivityFilters(merchant_id=tx.merchant_id, start_date=day, end_date=day)
+        )
+
+        def level(ratio):
+            if ratio is None:
+                return None
+            return "higher" if ratio >= 1.5 else "lower" if ratio <= 0.5 else "usual"
+
+        per_day = usual.transaction_count / self.BASELINE_DAYS if usual.transaction_count else None
+        amount_ratio = (
+            float(tx.amount / usual.average_amount)
+            if usual.average_amount and usual.average_amount > 0
+            else None
+        )
+        volume_ratio = same_day.transaction_count / per_day if per_day else None
+        change = (
+            same_day.declined_rate - usual.declined_rate
+            if same_day.declined_rate is not None and usual.declined_rate is not None
+            else None
+        )
+        rejection_level = None
+        if change is not None and same_day.transaction_count >= 5:
+            rejection_level = "higher" if change >= 0.05 else "usual"
+        return TransactionContext(
+            source_id=source_id,
+            merchant_id=tx.merchant_id,
+            day=day,
+            baseline_start=start,
+            baseline_end=end,
+            baseline_days=self.BASELINE_DAYS,
+            usual=usual,
+            same_day=same_day,
+            usual_transactions_per_day=round(per_day, 2) if per_day is not None else None,
+            amount_ratio=round(amount_ratio, 3) if amount_ratio is not None else None,
+            amount_level=level(amount_ratio),
+            volume_ratio=round(volume_ratio, 3) if volume_ratio is not None else None,
+            volume_level=level(volume_ratio),
+            rejection_rate_change=round(change, 4) if change is not None else None,
+            rejection_level=rejection_level,
         )

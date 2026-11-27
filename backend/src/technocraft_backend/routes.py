@@ -25,6 +25,7 @@ from .schemas import (
     ModelCard,
     Operator,
     Summary,
+    TransactionContext,
     TransactionDetail,
     TransactionDetection,
     TransactionList,
@@ -137,6 +138,10 @@ def monitoring_router(settings, database, authenticate):
     @router.get("/transactions/{transaction_id}", response_model=TransactionDetail)
     def transaction(transaction_id: Annotated[int, Path(gt=0)], db: service):
         return db.transaction_detail(transaction_id)
+
+    @router.get("/transactions/{transaction_id}/context", response_model=TransactionContext)
+    def transaction_context(transaction_id: Annotated[int, Path(gt=0)], db: service):
+        return db.transaction_context(transaction_id)
 
     @router.get("/detection/status", response_model=DetectionStatus)
     def detection_status(db: service):
