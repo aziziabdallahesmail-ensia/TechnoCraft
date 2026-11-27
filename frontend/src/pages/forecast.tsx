@@ -1,25 +1,10 @@
-import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
-import { ActivityIcon, BrainCircuitIcon, CpuIcon, CrosshairIcon, GaugeIcon, SparklesIcon, TrophyIcon } from "lucide-react"
+import { ArrowDownRightIcon, ArrowUpRightIcon, CalendarDaysIcon, CpuIcon, InfoIcon, LightbulbIcon, MinusIcon, TriangleAlertIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { PageHeader } from "@/components/app-shell"
-import {
-  BacktestChart,
-  candidateLabel,
-  CoverageChart,
-  DriversChart,
-  ENSEMBLE_COLOR,
-  FanChart,
-  HorizonErrorChart,
-  ImportanceChart,
-  LeaderboardChart,
-  LegendChip,
-  MEMBER_META,
-  MembersChart,
-  memberLabel,
-} from "@/components/forecast-charts"
+import { EXPECTED_COLOR, ForecastChart, LegendItem, valueFmt } from "@/components/forecast-charts"
 import { CountUp, GlowCard, StatTile } from "@/components/motion"
 import { ErrorState } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
@@ -32,18 +17,31 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ApiError } from "@/lib/api"
 import { useApi } from "@/lib/auth"
 import { useUrlState } from "@/lib/filters"
-import { fmtAmount, fmtDate, fmtInt, fmtPercent } from "@/lib/format"
-import type { ActivityFilters, ForecastData, ForecastTarget } from "@/lib/types"
+import { fmtInt } from "@/lib/format"
+import type { ActivityFilters, ForecastData, ForecastDriver, ForecastPoint, ForecastTarget } from "@/lib/types"
+import { cn } from "cn"
 
 const NETWORK = "__network__"
-const ALERT_LABEL: Record<string, string> = {
-  EXPECTED_DROP: "Expected drop",
-  CAPACITY_PEAK: "Capacity peak",
+
+const ALERT: Record<string, { label: string; text: string }> = {
+  EXPECTED_DROP: { label: "Expected drop", text: "much lower than usual" },
+  CAPACITY_PEAK: { label: "Possible peak", text: "could be much higher than usual" },
 }
 
-function metric(data: ForecastData, key: string): number | null {
-  const v = data.metrics?.[key]
-  return typeof v === "number" ? v : null
+/** Plain-language names of the forecast inputs. */
+const DRIVER_TEXT: Record<string, string> = {
+  weekend_target: "It is a weekend day",
+  dow_target: "The day of the week",
+  holiday_target: "It is a public holiday",
+  lag_same_dow: "Activity on the same day last week",
+  mean7: "Average activity over the last 7 days",
+  median28: "Usual activity over the last 4 weeks",
+  trend: "Recent trend",
+  zero_days7: "Days without any activity last week",
+  age: "How long the merchant has been active",
+  cat_code: "Type of business",
+  dec_rate7: "Recent share of rejected payments",
+  h: "How far ahead the day is",
 }
 
 function Unavailable({ message }: { message: string }) {
@@ -53,100 +51,97 @@ function Unavailable({ message }: { message: string }) {
         <EmptyMedia variant="icon">
           <CpuIcon />
         </EmptyMedia>
-        <EmptyTitle>Forecasts have not been produced yet</EmptyTitle>
-        <EmptyDescription>
-          The 7-day forecast is computed by the AI engine with the model selected in the benchmark (it needs the machine-learning packages). Run it once on the host,
-          then rebuild the backend so it serves the result.
-        </EmptyDescription>
+        <EmptyTitle>The forecast is not ready yet</EmptyTitle>
+        <EmptyDescription>Please ask the technical team to run the forecasting model, then reload this page.</EmptyDescription>
         <EmptyDescription className="font-mono text-xs break-words">{message}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   )
 }
 
-function SectionTitle({ icon: Icon, children }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
+function Change({ now, before }: { now: number; before: number | null | undefined }) {
+  if (before === null || before === undefined || before === 0) return <span className="text-xs text-muted-foreground">no data last week</span>
+  const pct = (now / before - 1) * 100
+  const flat = Math.abs(pct) < 3
+  const Icon = flat ? MinusIcon : pct > 0 ? ArrowUpRightIcon : ArrowDownRightIcon
   return (
-    <CardTitle className="flex items-center gap-2">
-      <Icon className="size-4 text-muted-foreground" />
-      {children}
-    </CardTitle>
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <Icon className="size-3.5" />
+      {flat ? "same as last week" : `${pct > 0 ? "+" : ""}${pct.toFixed(0)}% vs last week`}
+    </span>
   )
 }
 
-/** Hero: which model is served, why it was chosen, and how it is built. */
-function ModelHero({ data }: { data: ForecastData }) {
-  const sel = data.selection
-  const members = data.members ?? []
-  const chosen = sel?.leaderboard.find((c) => c.selected)
-  const total = sel?.leaderboard.length ?? 0
-  const naive = sel?.leaderboard.find((c) => c.name === "seasonal_naive")
+function DayCard({ point, fmt, index }: { point: ForecastPoint; fmt: (v: number | null | undefined) => string; index: number }) {
+  const alert = point.alert ? ALERT[point.alert] : null
   return (
-    <GlowCard index={0} className="overflow-hidden">
-      <CardContent className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="gap-1">
-              <TrophyIcon className="size-3" />
-              {chosen ? `Ranked #${chosen.rank} of ${total} candidates` : "Selected model"}
-            </Badge>
-            <Badge variant="outline">Served forecaster</Badge>
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight">
-            <span style={{ color: ENSEMBLE_COLOR }}>●</span> {members.map(memberLabel).join(" + ")} <span className="text-muted-foreground">ensemble</span>
-          </h2>
-          <p className="max-w-prose text-sm text-muted-foreground">
-            The forecast is the average of these members, each trained only on information available on the forecast day and only on normal days, so a gap
-            between forecast and reality points to unusual activity. The 80% range is calibrated on past forecasts (split-conformal), so about 8 days in 10 fall inside it.
-          </p>
-          {sel?.rule && (
-            <p className="text-xs text-muted-foreground">
-              <span className="font-semibold text-foreground">Selection rule:</span> {sel.rule}
-              {sel.selected_by && <> · {sel.selected_by}</>}
-            </p>
-          )}
-          {chosen?.skill != null && naive?.skill != null && (
-            <p className="text-xs text-muted-foreground">
-              Its error is <span className="font-semibold text-foreground">{Math.round((1 - chosen.skill / naive.skill) * 100)}% lower</span> than the "same weekday last week"
-              baseline in training cross-validation.
-            </p>
-          )}
-          {sel?.attribution && <p className="text-[0.7rem] text-muted-foreground">{sel.attribution}</p>}
-        </div>
-        <div className="grid content-start gap-3 sm:grid-cols-2">
-          {members.map((m) => (
-            <div key={m} className="flex flex-col gap-1.5 rounded-xl bg-tile p-3.5">
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <span className="w-4 border-t-2 border-dashed" style={{ borderColor: MEMBER_META[m]?.color }} />
-                {MEMBER_META[m]?.label ?? m}
-              </span>
-              <span className="text-xs text-muted-foreground">{MEMBER_META[m]?.kind}</span>
-              {typeof (data.metrics?.members_test_wape as Record<string, number> | undefined)?.[m] === "number" && (
-                <span className="text-xs">
-                  Test-period error{" "}
-                  <span className="font-mono font-semibold tabular-nums">{fmtPercent((data.metrics!.members_test_wape as Record<string, number>)[m])}</span>
-                </span>
-              )}
-            </div>
-          ))}
-          <div className="flex flex-col gap-1.5 rounded-xl p-3.5 ring-1 ring-border sm:col-span-2">
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <SparklesIcon className="size-3.5" />
-              Explained with LightGBM + TreeSHAP
-            </span>
-            <span className="text-xs text-muted-foreground">A quantile LightGBM model is trained alongside on the same features; its exact SHAP values explain what drives each forecast day.</span>
-          </div>
-        </div>
-      </CardContent>
-    </GlowCard>
+    <div
+      className={cn("animate-rise flex min-w-0 flex-col gap-1.5 rounded-xl bg-tile p-3.5", alert && "ring-1 ring-[var(--status-warning)]")}
+      style={{ ["--i" as string]: index }}
+    >
+      <div className="flex flex-col">
+        <span className="text-sm font-semibold">{format(parseISO(point.date), "EEEE")}</span>
+        <span className="text-xs text-muted-foreground">{format(parseISO(point.date), "d MMMM")}</span>
+      </div>
+      <span className="truncate text-xl font-bold tracking-tight tabular-nums" style={{ color: EXPECTED_COLOR }}>
+        {fmt(point.p50)}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        likely {fmt(point.p10)} – {fmt(point.p90)}
+      </span>
+      <Change now={point.p50} before={point.last_week} />
+      {alert && (
+        <Badge variant="outline" className="mt-1 w-fit gap-1">
+          <TriangleAlertIcon className="size-3" />
+          {alert.label}
+        </Badge>
+      )}
+    </div>
   )
+}
+
+function Drivers({ items }: { items: ForecastDriver[] }) {
+  const top = items.filter((d) => Math.abs(d.effect_pct) >= 0.5).slice(0, 5)
+  const max = Math.max(...top.map((d) => Math.abs(d.effect_pct)), 1)
+  return (
+    <ul className="flex flex-col gap-3">
+      {top.map((d) => {
+        const up = d.effect_pct >= 0
+        return (
+          <li key={d.feature} className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2">
+                {up ? <ArrowUpRightIcon className="size-4 text-[var(--chart-3)]" /> : <ArrowDownRightIcon className="size-4 text-[var(--chart-5)]" />}
+                {DRIVER_TEXT[d.feature] ?? d.label}
+              </span>
+              <span className="text-xs whitespace-nowrap text-muted-foreground">
+                {up ? "raises" : "lowers"} it by <span className="font-semibold text-foreground">{Math.abs(d.effect_pct).toFixed(0)}%</span>
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+              <div className="animate-grow-x h-full rounded-full" style={{ width: `${(Math.abs(d.effect_pct) / max) * 100}%`, background: up ? "var(--chart-3)" : "var(--chart-5)" }} />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function summary(d: ForecastData) {
+  const days = d.forecast
+  if (!days.length) return null
+  const total = days.reduce((s, f) => s + f.p50, 0)
+  const lastWeek = d.history.slice(-7).reduce((s, h) => s + (h.actual ?? 0), 0)
+  const busiest = days.reduce((a, b) => (b.p50 > a.p50 ? b : a))
+  const quietest = days.reduce((a, b) => (b.p50 < a.p50 ? b : a))
+  return { total, change: lastWeek ? total / lastWeek - 1 : null, busiest, quietest }
 }
 
 export function ForecastPage() {
   const api = useApi()
   const [target, setTarget] = useUrlState<ForecastTarget>("target", "n_tx")
   const [merchant, setMerchant] = useUrlState<string>("merchant", "")
-  const [showMembers, setShowMembers] = React.useState<Record<string, boolean>>({ transformer: true, timestral_zero_shot: true })
-  const [showNaive, setShowNaive] = React.useState(true)
   const options = useQuery({
     queryKey: ["filters", "forecast"],
     queryFn: ({ signal }) => api.filterOptions({} as ActivityFilters, signal),
@@ -162,29 +157,16 @@ export function ForecastPage() {
   const unavailable = query.error instanceof ApiError && query.error.code === "insight_unavailable"
   const merchants = options.data?.merchant_ids ?? []
   const items = [{ value: NETWORK, label: "Whole network" }, ...merchants.map((m) => ({ value: m, label: m }))]
-  const fmt = target === "amt_acc" ? (v: number | null) => `${fmtAmount(v)} DZD` : fmtInt
-  const total = d ? d.forecast.reduce((s, f) => s + f.p50, 0) : null
-  const lastWeek = d ? d.history.slice(-7).reduce((s, h) => s + (h.actual ?? 0), 0) : null
-  const change = total !== null && lastWeek ? total / lastWeek - 1 : null
-  const drivers = d?.forecast.find((f) => f.drivers?.length)?.drivers ?? null
-  const members = (d?.members ?? []).filter((m) => MEMBER_META[m])
-  const memberWape = (d?.metrics?.members_test_wape as Record<string, number> | undefined) ?? {}
-  const memberRows = d
-    ? [
-        { key: "ensemble", label: "Ensemble (served)", wape: metric(d, "wape_model") ?? 0, color: ENSEMBLE_COLOR, note: "Average of the selected members, calibrated 80% range." },
-        ...Object.entries(memberWape)
-          .filter(([k]) => MEMBER_META[k])
-          .map(([k, v]) => ({ key: k, label: MEMBER_META[k].short + (k === "lightgbm_quantile" ? " (explainer)" : ""), wape: v, color: MEMBER_META[k].color, note: MEMBER_META[k].kind })),
-        { key: "naive", label: "Seasonal naive", wape: metric(d, "wape_seasonal_naive") ?? 0, color: "var(--muted-foreground)", note: "Same weekday last week: the baseline every model must beat." },
-      ]
-    : []
-  const toggleMember = (m: string) => setShowMembers((s) => ({ ...s, [m]: !s[m] }))
-  const scopeLabel = d?.merchant_id ?? "Whole network"
+  const fmt = valueFmt(target)
+  const s = d ? summary(d) : null
+  const drivers = d?.merchant_id ? (d.forecast.find((f) => f.drivers?.length)?.drivers ?? null) : null
+  const coverage = typeof d?.metrics?.coverage80_calibrated === "number" ? (d.metrics.coverage80_calibrated as number) : null
+  const what = target === "amt_acc" ? "accepted payment value" : "number of transactions"
   return (
     <>
       <PageHeader
         title="Forecast · next 7 days"
-        description="Expected normal activity from the benchmark-selected ensemble, with a calibrated 80% range, its out-of-sample track record and what drives it."
+        description="What activity to expect in the coming week, so you can plan ahead and spot early when a day looks unusual."
         actions={
           <>
             <ToggleGroup variant="outline" size="sm" spacing={0} value={[target]} onValueChange={(v) => v[0] && setTarget(v[0] as ForecastTarget)} aria-label="Measure">
@@ -215,7 +197,7 @@ export function ForecastPage() {
       />
       {query.isPending ? (
         <div className="flex flex-col gap-4">
-          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-24 w-full" />
           <Skeleton className="h-96 w-full" />
         </div>
       ) : unavailable ? (
@@ -223,270 +205,120 @@ export function ForecastPage() {
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
       ) : (
-        d && (
+        d &&
+        s && (
           <>
-            <ModelHero data={d} />
-
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatTile
-                label="Expected over 7 days"
-                value={<CountUp value={total} format={fmt} />}
-                sub={change !== null ? `${change >= 0 ? "+" : ""}${(change * 100).toFixed(1)}% vs last 7 days` : undefined}
+                label="Expected next 7 days"
+                value={<CountUp value={s.total} format={fmt} />}
+                sub={s.change !== null ? `${s.change >= 0 ? "+" : ""}${(s.change * 100).toFixed(1)}% vs last 7 days` : undefined}
               />
+              <StatTile label="Busiest day" value={format(parseISO(s.busiest.date), "EEEE d MMM")} sub={`about ${fmt(s.busiest.p50)}`} />
+              <StatTile label="Quietest day" value={format(parseISO(s.quietest.date), "EEEE d MMM")} sub={`about ${fmt(s.quietest.p50)}`} />
               <StatTile
-                label="Error (WAPE, test period)"
-                value={<CountUp value={metric(d, "wape_model")} format={(v) => fmtPercent(v)} />}
-                sub={`all merchants · ${Math.round((metric(d, "improvement_vs_naive") ?? 0) * 100)}% better than seasonal naive (${fmtPercent(metric(d, "wape_seasonal_naive"))})`}
+                label="How reliable"
+                value={coverage !== null ? `${Math.round(coverage * 10)} days out of 10` : "—"}
+                sub="fall inside the likely range"
               />
-              {d.scope_metrics ? (
-                <StatTile
-                  label={`Error for ${d.merchant_id}`}
-                  value={<CountUp value={d.scope_metrics.wape_model} format={(v) => fmtPercent(v)} />}
-                  sub={`its test days · naive ${fmtPercent(d.scope_metrics.wape_naive)} · ${fmtPercent(d.scope_metrics.coverage80)} inside range`}
-                />
-              ) : (
-                <StatTile
-                  label="Network-level error"
-                  value={<CountUp value={metric(d, "network_wape_model")} format={(v) => fmtPercent(v)} />}
-                  sub={`daily network totals · naive ${fmtPercent(metric(d, "network_wape_naive"))}`}
-                />
+            </section>
+
+            <GlowCard index={0}>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <CalendarDaysIcon className="size-4 text-muted-foreground" />
+                  {d.merchant_id ?? "Whole network"} · {what}
+                </CardTitle>
+                <CardDescription>The last 4 weeks of real activity, then what we expect for the next 7 days. The shaded band is the likely range.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-4">
+                  <LegendItem color="var(--foreground)" label="Past activity" />
+                  <LegendItem color={EXPECTED_COLOR} label="Expected" />
+                  <LegendItem color={EXPECTED_COLOR} label="Likely range" shape="band" />
+                  {d.merchant_id && <LegendItem color="var(--status-critical)" label="Unusual day" shape="dot" />}
+                </div>
+                <ForecastChart data={d} />
+              </CardContent>
+            </GlowCard>
+
+            <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+              {d.forecast.map((p, i) => (
+                <DayCard key={p.date} point={p} fmt={fmt} index={i} />
+              ))}
+            </section>
+
+            <section className="grid grid-cols-1 gap-4">
+              {drivers && (
+                <GlowCard index={1}>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <LightbulbIcon className="size-4 text-muted-foreground" />
+                      What shapes this forecast
+                    </CardTitle>
+                    <CardDescription>The main reasons behind the expected value for {format(parseISO(d.forecast[0].date), "EEEE d MMMM")}, compared with this merchant's usual level.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Drivers items={drivers} />
+                  </CardContent>
+                </GlowCard>
               )}
-              <StatTile
-                label="80% range coverage"
-                value={<CountUp value={metric(d, "coverage80_calibrated")} format={(v) => fmtPercent(v)} />}
-                sub="real test days inside the range (target 80%)"
-              />
-            </section>
-
-            <GlowCard index={1}>
-              <CardHeader>
-                <SectionTitle icon={ActivityIcon}>
-                  {scopeLabel} · {d.target_label}
-                </SectionTitle>
-                <CardDescription>
-                  Last 4 weeks of actual activity, then the ensemble forecast from {fmtDate(d.origin)} with its 80% range. Dotted lines: what each member forecasts on its own.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <LegendChip color="var(--foreground)" label="Actual" />
-                  <LegendChip color={ENSEMBLE_COLOR} label="Ensemble forecast" />
-                  <LegendChip color={ENSEMBLE_COLOR} label="80% range" shape="band" />
-                  {d.merchant_id && <LegendChip color="var(--status-critical)" label="Flagged anomaly day" shape="dot" />}
-                  <span className="mx-1 h-4 w-px bg-border" />
-                  {members.map((m) => (
-                    <LegendChip key={m} color={MEMBER_META[m].color} label={MEMBER_META[m].short} dashed active={showMembers[m]} onClick={() => toggleMember(m)} />
-                  ))}
-                </div>
-                <FanChart data={d} showMembers={showMembers} />
-              </CardContent>
-            </GlowCard>
-
-            <GlowCard index={2}>
-              <CardHeader>
-                <SectionTitle icon={CrosshairIcon}>Track record · forecast vs reality on unseen days</SectionTitle>
-                <CardDescription>
-                  Each week of the test period ({fmtDate(d.metrics?.date_from as string | undefined)} – {fmtDate(d.metrics?.date_to as string | undefined)}) was forecast using
-                  only the data available before it. Red dots: days that fell outside the 80% range.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {d.backtest.length ? (
-                  <>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <LegendChip color="var(--foreground)" label="Actual" />
-                      <LegendChip color={ENSEMBLE_COLOR} label="Ensemble forecast" />
-                      <LegendChip color={ENSEMBLE_COLOR} label="80% range" shape="band" />
-                      <LegendChip color="var(--status-critical)" label="Outside the range" shape="dot" />
-                      <span className="mx-1 h-4 w-px bg-border" />
-                      <LegendChip color="var(--muted-foreground)" label="Seasonal naive" dashed active={showNaive} onClick={() => setShowNaive((v) => !v)} />
-                      {members.map((m) => (
-                        <LegendChip key={m} color={MEMBER_META[m].color} label={MEMBER_META[m].short} dashed active={showMembers[m]} onClick={() => toggleMember(m)} />
-                      ))}
-                    </div>
-                    <BacktestChart data={d} showMembers={showMembers} showNaive={showNaive} />
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No test-period forecast for this scope.</p>
-                )}
-              </CardContent>
-            </GlowCard>
-
-            <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <GlowCard index={3}>
-                <CardHeader>
-                  <SectionTitle icon={TrophyIcon}>Why this model · benchmark leaderboard</SectionTitle>
-                  <CardDescription>
-                    Skill = error ÷ seasonal-naive error over 16 rolling origins (lower is better; dashed line = no better than the baseline). Hover a bar for its test-period and
-                    unseen-merchant error.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>{d.selection ? <LeaderboardChart items={d.selection.leaderboard} /> : <p className="text-sm text-muted-foreground">No benchmark record found.</p>}</CardContent>
-              </GlowCard>
-              <GlowCard index={4}>
-                <CardHeader>
-                  <SectionTitle icon={BrainCircuitIcon}>Ensemble vs its members · test period</SectionTitle>
-                  <CardDescription>
-                    Error of each member on its own over the same unseen days, recomputed in this run. Averaging a trained network with a zero-shot foundation model keeps the error
-                    low and steadier across periods.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                  <MembersChart rows={memberRows} />
-                  {d.selection && (
-                    <p className="text-xs text-muted-foreground">
-                      Benchmark winner by rule: <span className="font-medium text-foreground">{candidateLabel(d.selection.members.join(" + "))}</span>. Best single model on this
-                      run's test weeks:{" "}
-                      <span className="font-medium text-foreground">
-                        {memberRows
-                          .filter((r) => r.key !== "ensemble" && r.key !== "naive")
-                          .sort((a, b) => a.wape - b.wape)
-                          .map((r) => `${r.label} (${fmtPercent(r.wape)})`)[0] ?? "—"}
-                      </span>
-                      .
-                    </p>
-                  )}
-                </CardContent>
-              </GlowCard>
-            </section>
-
-            <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <GlowCard index={5}>
-                <CardHeader>
-                  <SectionTitle icon={GaugeIcon}>Error by days ahead</SectionTitle>
-                  <CardDescription>Test-period WAPE for each forecast horizon, all merchants: the ensemble stays well below the baseline all week.</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                  <div className="flex flex-wrap gap-2">
-                    <LegendChip color={ENSEMBLE_COLOR} label="Ensemble" />
-                    <LegendChip color="var(--muted-foreground)" label="Seasonal naive" dashed />
-                  </div>
-                  <HorizonErrorChart items={d.horizon} />
-                </CardContent>
-              </GlowCard>
-              <GlowCard index={6}>
-                <CardHeader>
-                  <SectionTitle icon={CrosshairIcon}>Is the 80% range honest?</SectionTitle>
-                  <CardDescription>Share of real test days (all merchants) that fell inside the calibrated range, per horizon. Bars near the dashed 80% target mean the range can be trusted.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <CoverageChart items={d.horizon} />
-                </CardContent>
-              </GlowCard>
-            </section>
-
-            <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <GlowCard index={7}>
-                <CardHeader>
-                  <SectionTitle icon={SparklesIcon}>{drivers ? `Why this forecast · ${fmtDate(d.forecast[0]?.date)}` : "What drives the forecasts"}</SectionTitle>
-                  <CardDescription>
-                    {drivers
-                      ? "TreeSHAP of the explainer model: how much each input pushes the first forecast day up or down versus the merchant's usual level."
-                      : "Average TreeSHAP importance of each input over all merchants. Pick a merchant to see signed drivers of its forecast."}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {drivers ? (
-                    <DriversChart
-                      items={drivers.slice(0, 8).map((x) => ({
-                        label: x.label,
-                        effect: x.effect_pct,
-                        value: x.value === null || x.value === undefined ? "—" : typeof x.value === "number" ? String(Math.round(x.value * 100) / 100) : String(x.value),
-                      }))}
-                    />
-                  ) : (
-                    <ImportanceChart items={(d.importance ?? []).slice(0, 8)} />
-                  )}
-                </CardContent>
-              </GlowCard>
-              <GlowCard index={8}>
-                <CardHeader>
-                  <SectionTitle icon={ActivityIcon}>Look-ahead alerts</SectionTitle>
-                  <CardDescription>Merchants whose forecast drops well below, or peaks well above, their usual level</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {target !== "n_tx" ? (
-                    <p className="text-sm text-muted-foreground">Alerts are computed on the number of transactions.</p>
-                  ) : d.alerts.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No alert for the next 7 days.</p>
-                  ) : (
-                    <div className="max-h-80 overflow-auto rounded-lg border">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead className="pl-4">Merchant</TableHead>
-                            <TableHead>Day</TableHead>
-                            <TableHead>Alert</TableHead>
-                            <TableHead className="text-right">Forecast</TableHead>
-                            <TableHead className="text-right">Usual</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {d.alerts.map((a) => (
-                            <TableRow key={`${a.merchant_id}-${a.date}`}>
-                              <TableCell className="pl-4">
-                                <Link className="font-medium hover:underline" to={`/forecast?merchant=${encodeURIComponent(a.merchant_id)}`}>
-                                  {a.merchant_id}
-                                </Link>
-                              </TableCell>
-                              <TableCell>{fmtDate(a.date)}</TableCell>
-                              <TableCell>
-                                <Badge variant="outline">{ALERT_LABEL[a.alert] ?? a.alert}</Badge>
-                              </TableCell>
-                              <TableCell className="text-right font-mono tabular-nums">{fmtInt(a.p50)}</TableCell>
-                              <TableCell className="text-right font-mono tabular-nums">{fmtInt(a.level)}</TableCell>
+              {!d.merchant_id && (
+                <GlowCard index={2}>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <TriangleAlertIcon className="size-4 text-muted-foreground" />
+                      Merchants to watch
+                    </CardTitle>
+                    <CardDescription>Merchants whose expected activity is much lower, or could be much higher, than usual in the next 7 days.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {target !== "n_tx" ? (
+                      <p className="text-sm text-muted-foreground">Switch to "Transactions" to see merchants to watch.</p>
+                    ) : d.alerts.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Nothing to watch: every merchant is expected to stay close to its usual level.</p>
+                    ) : (
+                      <div className="max-h-80 overflow-auto rounded-lg border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="pl-4">Merchant</TableHead>
+                              <TableHead>Day</TableHead>
+                              <TableHead>What to expect</TableHead>
+                              <TableHead className="text-right">Expected</TableHead>
+                              <TableHead className="text-right">Usual</TableHead>
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  )}
-                </CardContent>
-              </GlowCard>
+                          </TableHeader>
+                          <TableBody>
+                            {d.alerts.map((a) => (
+                              <TableRow key={`${a.merchant_id}-${a.date}`}>
+                                <TableCell className="pl-4">
+                                  <Link className="font-medium hover:underline" to={`/forecast?merchant=${encodeURIComponent(a.merchant_id)}`}>
+                                    {a.merchant_id}
+                                  </Link>
+                                </TableCell>
+                                <TableCell>{format(parseISO(a.date), "EEE d MMM")}</TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">{ALERT[a.alert]?.label ?? a.alert}</Badge>
+                                </TableCell>
+                                <TableCell className="text-right font-mono tabular-nums">{fmtInt(a.p50)}</TableCell>
+                                <TableCell className="text-right font-mono tabular-nums">{fmtInt(a.level)}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </CardContent>
+                </GlowCard>
+              )}
             </section>
 
-            <GlowCard index={9}>
-              <CardHeader>
-                <SectionTitle icon={ActivityIcon}>The 7 days in numbers</SectionTitle>
-                <CardDescription>Table view of the forecast: the ensemble's range and each member's own forecast</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="pl-4">Day</TableHead>
-                        <TableHead className="text-right">Low (P10)</TableHead>
-                        <TableHead className="text-right">Most likely</TableHead>
-                        <TableHead className="text-right">High (P90)</TableHead>
-                        {members.map((m) => (
-                          <TableHead key={m} className="text-right">
-                            {MEMBER_META[m].short}
-                          </TableHead>
-                        ))}
-                        {d.merchant_id && <TableHead>Alert</TableHead>}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {d.forecast.map((f) => (
-                        <TableRow key={f.date}>
-                          <TableCell className="pl-4">{format(parseISO(f.date), "EEE d MMM")}</TableCell>
-                          <TableCell className="text-right font-mono text-muted-foreground tabular-nums">{fmt(f.p10)}</TableCell>
-                          <TableCell className="text-right font-mono font-semibold tabular-nums">{fmt(f.p50)}</TableCell>
-                          <TableCell className="text-right font-mono text-muted-foreground tabular-nums">{fmt(f.p90)}</TableCell>
-                          {members.map((m) => (
-                            <TableCell key={m} className="text-right font-mono tabular-nums">
-                              {fmt(f.members?.[m] ?? null)}
-                            </TableCell>
-                          ))}
-                          {d.merchant_id && <TableCell>{f.alert ? <Badge variant="outline">{ALERT_LABEL[f.alert] ?? f.alert}</Badge> : "—"}</TableCell>}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </CardContent>
-            </GlowCard>
+            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+              <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
+              Expected values describe a normal week: they are learned from past days without incidents, so a real day far outside the likely range deserves a look. Forecast
+              produced by the platform's AI model (Transformer + Timestral) on {d.origin ? format(parseISO(d.origin), "d MMMM yyyy") : "the latest data"}.
+            </p>
           </>
         )
       )}

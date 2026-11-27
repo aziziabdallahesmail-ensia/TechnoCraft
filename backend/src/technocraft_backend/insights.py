@@ -535,6 +535,11 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
             net = net.assign(p10=(net.p50 - net.lo).clip(lower=0), p90=net.p50 + net.hi)
             net["h"] = (pd.to_datetime(net.date) - pd.to_datetime(net.origin)).dt.days
             bt = _latest_per_date(net.drop(columns=["lo", "hi"]))
+    # same weekday one week earlier, so each forecast day can be read as "more / less than last week"
+    seen = {h["date"]: h["actual"] for h in history}
+    for p in points:
+        prev = (pd.Timestamp(p["date"]) - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
+        p["last_week"] = seen.get(prev)
     backtest = [
         {
             "date": r["date"],

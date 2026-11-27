@@ -493,6 +493,7 @@ export interface ForecastPoint {
   p90: number
   alert?: string | null
   level?: number | null
+  last_week?: number | null
   members?: ForecastMembers
   drivers?: ForecastDriver[] | null
 }

@@ -128,7 +128,7 @@ uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.
 docker compose up -d --build --wait backend   # serve them
 ```
 
-The Forecast page then shows the served ensemble and its benchmark rank, the 7-day fan chart with each member's own forecast, the out-of-sample track record on the test weeks, error and range coverage by horizon, and TreeSHAP drivers.
+The Forecast page is written for operations staff: the expected activity for the next 7 days with a likely range, one card per day (compared with the same day last week), the busiest and quietest days, merchants to watch and, for a merchant, the main reasons behind its forecast in plain words. Model comparisons stay in the notebooks and the Model lab.
 
 ### Anomaly screens and the AI engine
 
