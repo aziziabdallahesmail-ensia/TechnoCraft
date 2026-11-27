@@ -1,0 +1,201 @@
+"""Validated monitoring requests and explicit, card-free response contracts."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Dimension = Literal["merchant_id", "merchant_category", "payment_channel", "transaction_status"]
+Granularity = Literal["daily", "hourly"]
+AnomalyType = Literal[
+    "DROP_VOLUME", "SPIKE_AMOUNT", "SPIKE_DECLINED", "INTERRUPTION", "ATYPICAL_SURGE"
+]
+Criticality = Literal["low", "medium", "high", "critical"]
+
+
+class Schema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ActivityFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    merchant_id: str | None = Field(default=None, min_length=1, max_length=200)
+    start_date: date | None = None
+    end_date: date | None = None
+    merchant_category: str | None = Field(default=None, min_length=1, max_length=200)
+    payment_channel: str | None = Field(default=None, min_length=1, max_length=200)
+    transaction_status: str | None = Field(default=None, min_length=1, max_length=200)
+    source_split: Literal["train", "test", "live"] | None = None
+
+    @model_validator(mode="after")
+    def valid_period(self):
+        for value in (self.start_date, self.end_date):
+            if value and not 1901 <= value.year <= 9998:
+                raise ValueError("Dates must be between 1901 and 9998")
+        if self.start_date and self.end_date:
+            if self.start_date > self.end_date:
+                raise ValueError("start_date must not exceed end_date")
+            if (self.end_date - self.start_date).days >= 366:
+                raise ValueError("Select at most 366 days")
+        return self
+
+
+class Coverage(Schema):
+    start_date: date | None
+    end_date: date | None
+
+
+class Freshness(Schema):
+    latest_transaction_at: datetime | None
+    last_processed_at: datetime | None
+    last_published_at: datetime | None
+    worker_heartbeat_at: datetime | None
+    state: Literal["current", "stale", "catching_up", "empty"]
+    data_available: bool
+
+
+class Context(Schema):
+    version: str
+    timezone: str = "Africa/Algiers"
+    filters: ActivityFilters
+    coverage: Coverage
+    freshness: Freshness
+
+
+class Metrics(Schema):
+    transaction_count: int = 0
+    total_amount: Decimal = Decimal(0)
+    average_amount: Decimal | None = None
+    active_merchants: int = 0
+    accepted_count: int = 0
+    declined_count: int = 0
+    declined_rate: float | None = None
+
+
+class Summary(Schema):
+    context: Context
+    current: Metrics
+    previous: Metrics
+    previous_period: Coverage
+    change_percent: dict[str, float | None]
+
+
+class TrendPoint(Metrics):
+    timestamp: datetime
+
+
+class Trends(Schema):
+    context: Context
+    granularity: Granularity
+    items: list[TrendPoint]
+
+
+class GroupMetrics(Metrics):
+    key: str
+
+
+class Breakdown(Schema):
+    context: Context
+    group_by: Dimension
+    total_groups: int
+    items: list[GroupMetrics]
+
+
+class FilterOptions(Schema):
+    context: Context
+    merchant_ids: list[str]
+    merchant_categories: list[str]
+    payment_channels: list[str]
+    transaction_statuses: list[str]
+    source_splits: list[str]
+
+
+class Merchant(Metrics):
+    merchant_id: str
+    merchant_categories: list[str]
+    payment_channels: list[str]
+    last_transaction_at: datetime | None
+
+
+class MerchantList(Schema):
+    context: Context
+    total: int
+    limit: int
+    offset: int
+    items: list[Merchant]
+
+
+class MerchantDetail(Schema):
+    merchant: Merchant
+    summary: Summary
+    status_breakdown: list[GroupMetrics]
+    channel_breakdown: list[GroupMetrics]
+
+
+class Transaction(Schema):
+    transaction_id: int
+    merchant_id: str
+    timestamp: datetime
+    transaction_day: date
+    amount: Decimal
+    payment_channel: str
+    transaction_status: str
+    merchant_category: str
+    quality_flags: list[str]
+    source_split: Literal["train", "test", "live"]
+    processing_state: Literal["pending", "published"]
+
+
+class TransactionList(Schema):
+    context: Context
+    total: int
+    limit: int
+    offset: int
+    items: list[Transaction]
+
+
+class TransactionDetail(Schema):
+    version: str
+    source_id: int
+    canonical_id: int | None
+    is_duplicate: bool
+    processing_state: str
+    reason: str | None
+    quality_flags: list[str]
+    transaction: Transaction | None
+
+
+class Anomaly(Schema):
+    """Future result contract; no synthetic results or training-label substitution."""
+
+    id: str
+    merchant_id: str
+    period: Coverage
+    anomaly_type: AnomalyType
+    score: float
+    criticality: Criticality
+
+
+class AnomalyExplanation(Schema):
+    affected_indicator: str
+    observed_value: Decimal
+    reference_value: Decimal
+    contributing_factors: list[str]
+    explanation: str
+
+
+class AnomalyList(Schema):
+    availability: Literal["not_configured"] = "not_configured"
+    message: str = "Detection unavailable"
+    total: int | None = None
+    items: list[Anomaly] = Field(default_factory=list)
+    limit: int
+    offset: int
+
+
+class Operator(Schema):
+    subject: str
+    authentication: Literal["backend_token"]
+    role: Literal["operator", "admin"]

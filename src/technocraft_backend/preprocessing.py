@@ -15,6 +15,7 @@ from .config import UserError
 LOCAL_TIME = ZoneInfo("Africa/Algiers")
 CATEGORICAL = ("payment_channel", "transaction_status", "merchant_category")
 RAW_FIELDS = ("merchant_id", "masked_pan", "transaction_date", "amount", *CATEGORICAL)
+REQUIRED_FIELDS = tuple(field for field in RAW_FIELDS if field != "masked_pan")
 TIME_FIELDS = ("day_of_month", "month", "hour", "minute", "second")
 MISSING = "__MISSING__"
 UNKNOWN = "__UNKNOWN__"
@@ -77,7 +78,7 @@ def label_date(value: Any) -> date:
 
 
 def fingerprint(row: dict, *, cdc: bool = False) -> str:
-    if any(field not in row for field in RAW_FIELDS):
+    if any(field not in row for field in REQUIRED_FIELDS):
         raise InvalidRecord("missing_source_columns")
     merchant = text(row["merchant_id"])
     if not merchant:
@@ -86,7 +87,7 @@ def fingerprint(row: dict, *, cdc: bool = False) -> str:
     # Original text values participate in exact-repeat detection, before cleaning/imputation.
     values = [
         row["merchant_id"],
-        row["masked_pan"],
+        row.get("masked_pan"),
         timestamp(row["transaction_date"], cdc=cdc).isoformat(),
         None if parsed_amount is None else format(parsed_amount.normalize(), "f"),
         *(row[field] for field in CATEGORICAL),
@@ -215,6 +216,8 @@ def transform(row: dict, artifact: Artifact, *, cdc: bool = False) -> Cleaned:
     digest = fingerprint(row, cdc=cdc)
     observed = amount(row["amount"])
     flags = []
+    if row.get("masked_pan") is None:
+        flags.append("card_identifier_unavailable")
     if observed is None:
         observed = Decimal(artifact.median_amount)
         flags.append("amount_imputed")

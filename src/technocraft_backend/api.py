@@ -1,52 +1,75 @@
-"""Backend-only authenticated status and feature retrieval endpoints."""
+"""Authenticated monitoring, operational status, and feature retrieval API."""
 
-import secrets
 from contextlib import asynccontextmanager
-from typing import Annotated
+from functools import lru_cache
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
+from .analytics import AnalyticsDatabase
+from .auth import authentication
 from .config import Settings
 from .db import Store
 from .feature_store import Features
+from .routes import monitoring_router
 
 
-def create_app(settings: Settings | None = None, *, store=None, features=None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, store=None, features=None, analytics_db=None
+) -> FastAPI:
     settings = settings or Settings.from_env()
     own_store = store is None
-    database = store or Store(settings.database_url)
+    dsn = settings.api_database_url or (
+        store.pool.conninfo if store is not None else settings.database_url
+    )
+    database = store or Store(dsn)
+    own_analytics = analytics_db is None
+    analytics_database = analytics_db or AnalyticsDatabase(dsn)
     feature_client = features
 
     @asynccontextmanager
     async def lifespan(app):
-        nonlocal feature_client
         if own_store:
             database.open()
-        if feature_client is None:
-            artifact = database.artifact(settings.version)
-            feature_client = Features(settings.database_url, artifact)
-        yield
-        if own_store:
-            database.close()
+        try:
+            yield
+        finally:
+            if own_analytics:
+                analytics_database.close()
+            if own_store:
+                database.close()
+
+    @lru_cache(maxsize=1)
+    def get_features():
+        return feature_client or Features(dsn, database.artifact(settings.version))
 
     app = FastAPI(
-        title="SATIM Feature Backend",
+        title="SATIM Monitoring Backend",
         version="0.1.0",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
     )
-    bearer = HTTPBearer(auto_error=False)
+    authenticate = authentication(settings)
+    app.include_router(monitoring_router(settings, analytics_database, authenticate))
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
-    def authenticate(
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    ):
-        if credentials is None or not secrets.compare_digest(
-            credentials.credentials.encode(), settings.api_token.encode()
-        ):
-            raise HTTPException(status_code=401, detail="Invalid backend credentials")
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request, exc):
+        return JSONResponse(status_code=503, content={"detail": "Monitoring data unavailable"})
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request, exc):
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
     @app.get("/healthz")
     def health():
@@ -94,7 +117,10 @@ def create_app(settings: Settings | None = None, *, store=None, features=None) -
 
     @app.get("/features/schema", dependencies=[Depends(authenticate)])
     def schema():
-        return database.artifact(settings.version).schema()
+        try:
+            return database.artifact(settings.version).schema()
+        except Exception:
+            raise HTTPException(status_code=503, detail="Feature schema unavailable") from None
 
     @app.get("/transactions/{transaction_id}/features", dependencies=[Depends(authenticate)])
     def transaction(transaction_id: int):
@@ -105,7 +131,7 @@ def create_app(settings: Settings | None = None, *, store=None, features=None) -
             result["version"] = settings.version
             result["features"] = None
             if result["published_at"]:
-                result["features"] = feature_client.online(result["canonical_id"])
+                result["features"] = get_features().online(result["canonical_id"])
             return result
         except HTTPException:
             raise

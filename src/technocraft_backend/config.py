@@ -23,6 +23,8 @@ class Settings:
     publication_name: str = "satim_backend"
     cdc_database_url: str = ""
     setup_database_url: str = ""
+    api_database_url: str = ""
+    cors_origins: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -49,8 +51,14 @@ class Settings:
             connector_name=os.environ.get("DEBEZIUM_CONNECTOR_NAME", "satim-postgres"),
             slot_name=os.environ.get("DEBEZIUM_SLOT_NAME", "satim_backend"),
             publication_name=os.environ.get("DEBEZIUM_PUBLICATION_NAME", "satim_backend"),
-            cdc_database_url=os.environ.get("CDC_DATABASE_URL", database_url),
-            setup_database_url=os.environ.get("SETUP_DATABASE_URL", database_url),
+            cdc_database_url=os.environ.get("CDC_DATABASE_URL", "") or database_url,
+            setup_database_url=os.environ.get("SETUP_DATABASE_URL", "") or database_url,
+            api_database_url=os.environ.get("API_DATABASE_URL", "") or database_url,
+            cors_origins=tuple(
+                origin.strip()
+                for origin in os.environ.get("CORS_ORIGINS", "").split(",")
+                if origin.strip()
+            ),
         )
 
     @property

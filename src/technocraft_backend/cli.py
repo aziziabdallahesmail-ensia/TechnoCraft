@@ -44,10 +44,59 @@ def load_data(store: Store, directory: Path):
                     copy.write_row(tuple(row[field] or None for field in RAW_FIELDS) + ("train",))
 
 
+def initialize(settings: Settings, directory: Path = ROOT / "data"):
+    """Idempotent local Compose initialization, before HTTP and worker startup."""
+    from .connector import publication, register
+    from .feature_store import Features
+
+    if not preflight(settings.cdc_database_url)["ready"]:
+        raise UserError("PostgreSQL logical replication is not ready")
+    store = Store(settings.setup_database_url).open()
+    try:
+        store.bootstrap()
+        with store.connection() as conn:
+            publication(conn, settings)
+            count = conn.execute(
+                "select count(*) as n from public.training_transactions"
+            ).fetchone()["n"]
+        if not count:
+            load_data(store, directory)
+            print("Imported official training transactions and labels", flush=True)
+        else:
+            print("Reusing existing source records", flush=True)
+        with store.connection() as conn:
+            fitted = conn.execute(
+                "select 1 from pipeline.artifacts where version=%s", (settings.version,)
+            ).fetchone()
+        artifact = (
+            store.artifact(settings.version)
+            if fitted
+            else fit(store.training_rows(), settings.version)
+        )
+        if not fitted:
+            store.save_artifact(artifact)
+        Features(settings.setup_database_url, artifact, initialize=True)
+        store.secure_feature_tables()
+        print("Preprocessing artifact and Feast definitions ready", flush=True)
+        register(settings)
+        print("Debezium connector registered; initial snapshot/live capture ready", flush=True)
+    finally:
+        store.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description="SATIM backend operations")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("preflight", "setup", "fit", "feast-apply", "connector", "worker", "status"):
+    for name in (
+        "initialize",
+        "preflight",
+        "setup",
+        "fit",
+        "feast-apply",
+        "connector",
+        "worker",
+        "status",
+    ):
         sub.add_parser(name)
     loader = sub.add_parser("load-data")
     loader.add_argument("--directory", type=Path, default=ROOT / "data")
@@ -62,6 +111,9 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     try:
         settings = Settings.from_env()
+        if args.command == "initialize":
+            initialize(settings)
+            return 0
         if args.command == "preflight":
             result = preflight(settings.cdc_database_url)
             print(json.dumps(result))
