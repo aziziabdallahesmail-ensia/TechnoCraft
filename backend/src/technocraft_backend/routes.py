@@ -1,10 +1,11 @@
-"""Operator-facing monitoring routes. Model execution is intentionally absent."""
+"""Operator-facing monitoring routes. Anomaly routes serve the AI engine's stored results."""
 
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import Field
 
+from . import anomaly_results
 from .analytics import Analytics
 from .schemas import (
     ActivityFilters,
@@ -20,6 +21,7 @@ from .schemas import (
     Granularity,
     MerchantDetail,
     MerchantList,
+    ModelCard,
     Operator,
     Summary,
     TransactionDetail,
@@ -134,21 +136,58 @@ def monitoring_router(settings, database, authenticate):
     def transaction(transaction_id: Annotated[int, Path(gt=0)], db: service):
         return db.transaction_detail(transaction_id)
 
+    def unavailable():
+        return HTTPException(
+            503, {"code": "detection_unavailable", "message": "Detection unavailable"}
+        )
+
     @router.get("/anomalies", response_model=AnomalyList)
     def anomalies(query: Annotated[AnomalyQuery, Query()]):
-        # No database query: training labels must never masquerade as model results.
-        return AnomalyList(limit=query.limit, offset=query.offset)
+        # Results come from the AI engine's artifacts, never from training labels.
+        try:
+            total, items = anomaly_results.list_anomalies(
+                filters_from(query),
+                query.anomaly_type,
+                query.criticality,
+                query.limit,
+                query.offset,
+            )
+        except anomaly_results.ResultsUnavailable:
+            return AnomalyList(limit=query.limit, offset=query.offset)
+        return AnomalyList(
+            availability="available",
+            message="Anomaly episodes detected by the AI engine",
+            total=total,
+            items=items,
+            limit=query.limit,
+            offset=query.offset,
+        )
 
     @router.get("/anomalies/{anomaly_id}", response_model=Anomaly)
     def anomaly(anomaly_id: Annotated[str, Path(min_length=1, max_length=200)]):
-        raise HTTPException(
-            503, {"code": "detection_unavailable", "message": "Detection unavailable"}
-        )
+        try:
+            found = anomaly_results.get_anomaly(anomaly_id)
+        except anomaly_results.ResultsUnavailable:
+            raise unavailable() from None
+        if found is None:
+            raise HTTPException(404, "Anomaly not found")
+        return found
 
     @router.get("/anomalies/{anomaly_id}/explanation", response_model=AnomalyExplanation)
     def explanation(anomaly_id: Annotated[str, Path(min_length=1, max_length=200)]):
-        raise HTTPException(
-            503, {"code": "detection_unavailable", "message": "Detection unavailable"}
-        )
+        try:
+            found = anomaly_results.explanation(anomaly_id)
+        except anomaly_results.ResultsUnavailable:
+            raise unavailable() from None
+        if found is None:
+            raise HTTPException(404, "Anomaly not found")
+        return found
+
+    @router.get("/model", response_model=ModelCard)
+    def model():
+        try:
+            return anomaly_results.model_card()
+        except anomaly_results.ResultsUnavailable:
+            raise unavailable() from None
 
     return router

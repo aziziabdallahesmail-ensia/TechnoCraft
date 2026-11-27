@@ -1,0 +1,124 @@
+[
+ {
+  "source": "train",
+  "rows_raw": 24582,
+  "rows_clean": 24429,
+  "steps": [
+   {
+    "step": "exact_duplicates",
+    "rows_affected": 153,
+    "action": "removed",
+    "why": "Identical card, timestamp, amount, channel and status: double ingestion of one payment."
+   },
+   {
+    "step": "invalid_timestamp_or_merchant",
+    "rows_affected": 0,
+    "action": "removed",
+    "why": "Cannot be placed on a merchant timeline."
+   },
+   {
+    "step": "unknown_status",
+    "rows_affected": 0,
+    "action": "removed",
+    "why": "Status outside the 4 known values."
+   },
+   {
+    "step": "missing_amount",
+    "rows_affected": 44,
+    "action": "kept for counts, excluded from value metrics",
+    "why": "The attempt happened (it affects activity and rejection rate) but its value is unknown."
+   },
+   {
+    "step": "negative_amount",
+    "rows_affected": 35,
+    "action": "absolute value used, flagged",
+    "why": "Negative values appear on Accepted payments with normal magnitudes: a sign error, not a refund (refunds have their own status and positive amounts)."
+   },
+   {
+    "step": "zero_amount",
+    "rows_affected": 32,
+    "action": "kept, excluded from ticket statistics",
+    "why": "Zero-value authorisation checks."
+   },
+   {
+    "step": "missing_channel",
+    "rows_affected": 195,
+    "action": "set to 'Unknown'",
+    "why": "Dropping them would under-count activity."
+   },
+   {
+    "step": "missing_category",
+    "rows_affected": 475,
+    "action": "imputed from merchant's own category",
+    "why": "Each merchant has exactly one category in the data, so imputation is lossless."
+   },
+   {
+    "step": "masked_pan",
+    "rows_affected": 24429,
+    "action": "pseudonymised (salted hash) and dropped",
+    "why": "Card numbers must never reach the interface (spec \u00a74 privacy rule)."
+   }
+  ]
+ },
+ {
+  "source": "test",
+  "rows_raw": 8790,
+  "rows_clean": 8732,
+  "steps": [
+   {
+    "step": "exact_duplicates",
+    "rows_affected": 58,
+    "action": "removed",
+    "why": "Identical card, timestamp, amount, channel and status: double ingestion of one payment."
+   },
+   {
+    "step": "invalid_timestamp_or_merchant",
+    "rows_affected": 0,
+    "action": "removed",
+    "why": "Cannot be placed on a merchant timeline."
+   },
+   {
+    "step": "unknown_status",
+    "rows_affected": 0,
+    "action": "removed",
+    "why": "Status outside the 4 known values."
+   },
+   {
+    "step": "missing_amount",
+    "rows_affected": 22,
+    "action": "kept for counts, excluded from value metrics",
+    "why": "The attempt happened (it affects activity and rejection rate) but its value is unknown."
+   },
+   {
+    "step": "negative_amount",
+    "rows_affected": 8,
+    "action": "absolute value used, flagged",
+    "why": "Negative values appear on Accepted payments with normal magnitudes: a sign error, not a refund (refunds have their own status and positive amounts)."
+   },
+   {
+    "step": "zero_amount",
+    "rows_affected": 11,
+    "action": "kept, excluded from ticket statistics",
+    "why": "Zero-value authorisation checks."
+   },
+   {
+    "step": "missing_channel",
+    "rows_affected": 71,
+    "action": "set to 'Unknown'",
+    "why": "Dropping them would under-count activity."
+   },
+   {
+    "step": "missing_category",
+    "rows_affected": 192,
+    "action": "imputed from merchant's own category",
+    "why": "Each merchant has exactly one category in the data, so imputation is lossless."
+   },
+   {
+    "step": "masked_pan",
+    "rows_affected": 8732,
+    "action": "pseudonymised (salted hash) and dropped",
+    "why": "Card numbers must never reach the interface (spec \u00a74 privacy rule)."
+   }
+  ]
+ }
+]

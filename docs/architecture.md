@@ -50,8 +50,13 @@ queries use read-only repeatable-read snapshots and do not create tables on HTTP
 startup. The private `API_TOKEN` authenticates requests locally in constant time.
 The HTTP service no longer depends on a hosted identity provider.
 
-Anomaly/explanation interfaces currently expose an unavailable state. They do not
-run a detector or reinterpret training labels as results.
+Anomaly/explanation interfaces serve the results of the AI engine in
+`backend/src/technocraft_backend/ml/` (imported from the satim2 work). The engine
+writes merchant-day scores, incidents, and model selection to `backend/artifacts/`
+and the submission to `backend/outputs/y_pred_anomalies.csv`; `anomaly_results.py`
+reads those files only. Anomaly routes never query the database or reinterpret
+training labels as results. See [models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
+[models/MODEL_REPORT.md](models/MODEL_REPORT.md) for the engine itself.
 
 ## Preprocessing contract
 

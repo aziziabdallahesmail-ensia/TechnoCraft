@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from test_pipeline import RecordingFeatures, message
 
+from technocraft_backend import anomaly_results
 from technocraft_backend.analytics import Analytics, AnalyticsDatabase
 from technocraft_backend.api import create_app
 from technocraft_backend.config import Settings
@@ -200,14 +201,20 @@ def test_transaction_alias_quarantine_privacy_and_live_updates(monitoring):
         assert "fraud" not in response.text.lower()
 
 
-def test_detection_is_explicitly_unavailable_despite_training_labels(monitoring):
+def test_anomalies_come_from_the_ai_engine_not_training_labels(monitoring):
     client, *_ = monitoring
-    data = get(client, "/anomalies", anomaly_type="INTERRUPTION", criticality="high")
-    assert data["availability"] == "not_configured"
-    assert data["total"] is None
-    assert data["items"] == []
+    data = get(client, "/anomalies")
+    assert data["availability"] == "available"
+    assert data["total"] == len(anomaly_results.load().episodes)
+    first = data["items"][0]
+    assert get(client, f"/anomalies/{first['id']}")["merchant_id"] == first["merchant_id"]
+    explanation = get(client, f"/anomalies/{first['id']}/explanation")
+    assert explanation["explanation"] and explanation["contributing_factors"]
+    filtered = get(client, "/anomalies", anomaly_type="INTERRUPTION", criticality="high")
+    assert all(i["anomaly_type"] == "INTERRUPTION" for i in filtered["items"])
     for path in ("/anomalies/123", "/anomalies/123/explanation"):
-        assert client.get(path).status_code == 503
+        assert client.get(path).status_code == 404
+    assert get(client, "/model")["submission"]["rows"] == 711
 
 
 @pytest.mark.parametrize(

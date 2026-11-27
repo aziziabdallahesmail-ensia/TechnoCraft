@@ -6,6 +6,7 @@ A full-stack platform for monitoring merchants' electronic payment activity:
 - **`backend/`**: FastAPI + SQLModel API, plus a Debezium/Kafka → Python worker → Feast data pipeline.
 - **PostgreSQL** (local Docker): source records, cleaned data, Feast offline/online stores and registry.
 - **`data/`**: the official kickoff CSVs, imported automatically on first start.
+- **AI engine** (`backend/src/technocraft_backend/ml/`): statistical evidence engine + deep-ensemble consensus that detects and explains anomalies; its results are served by the anomaly endpoints.
 
 Everything runs locally with one command. No cloud account, external identity service or remote database is used.
 
@@ -15,8 +16,12 @@ TechnoCraft/
 ├── .env.example          # copy to .env (private; never committed)
 ├── data/                 # official CSVs (shared, read-only)
 ├── backend/              # Python project (uv): src/technocraft_backend, tests, db/bootstrap.sql, Dockerfile
+│   ├── src/technocraft_backend/ml/   # AI engine (models, explanations, forecasting)
+│   ├── notebooks/        # executed model benchmarks + figures
+│   ├── artifacts/        # results of the last engine run (scores, incidents, model selection)
+│   └── outputs/          # y_pred_anomalies.csv (prediction file)
 ├── frontend/             # React app: src/, Dockerfile, nginx.conf
-└── docs/                 # architecture, API guide, validation, Decision Log
+└── docs/                 # architecture, API guide, validation, Decision Log; docs/models/ = model reports
 ```
 
 ## 1. Run it
@@ -94,9 +99,21 @@ Additional features:
 - **Card layout:** the overview is a grid of cards. Transaction activity has daily bars, busiest day and active merchants. Value processed has the average, previous period and accepted share. Rejection watch ranks payment channels by rejection rate and filters on click. Below them: the activity trend, transaction outcomes, where activity comes from, and the merchant watchlist.
 - **Motion:** staggered card entrance, numbers that count up, bars and meters that grow, charts that draw in, a soft glow that follows the cursor on cards, a live heartbeat line in the data-freshness badge, and an animated payment network behind the sign-in screen (green pulses are payments, red ones are rejections). All animations turn off automatically when the operating system's "reduce motion" setting is on.
 
-### About the anomaly screens (current state)
+### Anomaly screens and the AI engine
 
-The backend does not yet contain the detection model. `/anomalies` returns `availability: "not_configured"`, and anomaly details return HTTP 503 `detection_unavailable`. The console shows a clear **"Anomaly detection engine not connected"** state for this. It never shows training labels as detections. Both anomaly screens are fully built against the backend's response contract (`Anomaly`, `AnomalyExplanation` in `backend/src/technocraft_backend/schemas.py`), so detections and explanations appear without frontend changes once the model fills those endpoints.
+The anomaly screens show the results of the integrated **AI engine**: 32 anomaly episodes (82 flagged merchant-days), each with a criticality, an official anomaly type, a 0–1 score and a grounded explanation (observed vs usual level, contributing factors, recommended action). The engine is a statistical evidence engine with a deep-ensemble consensus (AutoEncoder, VAE, Transformer-AE, k-NN, MCD), selected in `backend/notebooks/` (held-out cross-validation F1 0.968 on 7 labelled training episodes). Details: [docs/models/MODEL_REPORT.md](docs/models/MODEL_REPORT.md) and [docs/models/TEST_METRICS.md](docs/models/TEST_METRICS.md).
+
+The prediction file is **`backend/outputs/y_pred_anomalies.csv`** (711 rows, template order, 50 flagged). `GET /model` shows its SHA-256.
+
+The containers serve the engine's stored results and do not need the ML packages. To re-run the engine (about 3 minutes, deterministic) and then serve the new results:
+
+```bash
+cd backend
+uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.run
+cd .. && docker compose up -d --build --wait backend
+```
+
+Other engine commands (from `backend/`, same `uv run --with-requirements requirements-ml.txt` prefix): `python -m technocraft_backend.ml.pipeline.evaluation` (model report), `python -m technocraft_backend.ml.pipeline.holdout` (held-out metrics), `pytest -q tests/ml` (engine guarantees, ~8 min). Re-execute the notebooks (~1.5 h) with `uv run --with-requirements notebooks/requirements.txt jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 notebooks/0*.ipynb`.
 
 ## 3. Development
 
@@ -145,7 +162,8 @@ Database integration tests need `TEST_DATABASE_URL` pointing to a disposable Pos
 | `GET /transactions`, `GET /transactions/{id}` | Clean transaction browsing, and source-ID resolution (duplicates and quarantine) |
 | `GET /transactions/{id}/features` | Processing state, quality flags and Feast features |
 | `GET /filters`, `GET /data/status` | Filter values, coverage, freshness |
-| `GET /anomalies`, `/anomalies/{id}`, `/anomalies/{id}/explanation` | Detection contract (currently "unavailable") |
+| `GET /anomalies`, `/anomalies/{id}`, `/anomalies/{id}/explanation` | AI-engine anomaly episodes and their grounded explanations |
+| `GET /model` | Selected model, held-out test metrics, prediction-file SHA-256 |
 | `GET /pipeline/status`, `GET /features/schema` | Pipeline health, feature schema |
 
 Filters, metric definitions and conventions are in [the API guide](docs/backend-api.md). Architecture, recovery and the Decision Log are in [docs/](docs/).

@@ -10,5 +10,8 @@ RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen
 COPY backend/src ./src
 COPY backend/db ./db
 COPY data ./data
+# AI-engine results (scores, incidents, model selection) and the prediction file
+COPY backend/artifacts ./artifacts
+COPY backend/outputs ./outputs
 RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen --no-dev
 CMD ["uv", "run", "--frozen", "--no-dev", "technocraft", "serve", "--host", "0.0.0.0"]

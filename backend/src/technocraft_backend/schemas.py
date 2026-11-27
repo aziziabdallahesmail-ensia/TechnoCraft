@@ -168,7 +168,11 @@ class TransactionDetail(Schema):
 
 
 class Anomaly(Schema):
-    """Future result contract; no synthetic results or training-label substitution."""
+    """An anomaly episode detected by the AI engine (consecutive flagged merchant-days).
+
+    ``anomaly_type`` uses the official taxonomy; ``engine_signal`` keeps the engine's
+    finer signal code. ``score`` is the engine's 0-100 score divided by 100.
+    """
 
     id: str
     merchant_id: str
@@ -176,6 +180,10 @@ class Anomaly(Schema):
     anomaly_type: AnomalyType
     score: float
     criticality: Criticality
+    engine_signal: str | None = None
+    days: int | None = None
+    merchant_category: str | None = None
+    source_split: Literal["train", "test", "live"] | None = None
 
 
 class AnomalyExplanation(Schema):
@@ -184,15 +192,39 @@ class AnomalyExplanation(Schema):
     reference_value: Decimal
     contributing_factors: list[str]
     explanation: str
+    explanation_fr: str | None = None
+    recommended_action: str | None = None
+    estimated_impact_dzd: Decimal | None = None
+    explained_day: date | None = None
+    evidence: float | None = None
+    incident_id: str | None = None
 
 
 class AnomalyList(Schema):
-    availability: Literal["not_configured"] = "not_configured"
+    availability: Literal["available", "not_configured"] = "not_configured"
     message: str = "Detection unavailable"
     total: int | None = None
     items: list[Anomaly] = Field(default_factory=list)
     limit: int
     offset: int
+
+
+class Submission(Schema):
+    file: str
+    rows: int
+    flagged: int
+    sha256: str
+
+
+class ModelCard(Schema):
+    selected_model: str
+    selected_by: str | None
+    consensus_members: list[str]
+    held_out_test_metrics: dict[str, float]
+    forecast_members: list[str]
+    flagged_days: int
+    episodes: int
+    submission: Submission | None
 
 
 class Operator(Schema):
