@@ -10,8 +10,10 @@ The connector takes an initial database snapshot and captures new committed
 transactions. The worker validates, cleans, deduplicates, produces 28 features,
 and publishes them to Feast. Labels remain independent merchant-day records.
 The API serves metrics, trends, breakdowns, merchants, transactions, and pipeline
-status. Model execution and Beyond Detection extensions remain out of scope;
-anomaly endpoints explicitly report detection as unavailable.
+status. Anomaly endpoints serve the results of the integrated **AI engine**
+(statistical evidence engine + deep-ensemble consensus, imported from the satim2
+work): 32 anomaly episodes with grounded EN/FR explanations, plus the prediction
+file `outputs/y_pred_anomalies.csv`. See [AI engine and notebooks](#ai-engine-and-notebooks).
 
 ## Start the complete local stack
 
@@ -124,12 +126,48 @@ docker compose exec backend uv run --frozen --no-dev technocraft preflight
 | `GET /merchants`, `GET /merchants/{id}` | Merchant directory and detail |
 | `GET /transactions`, `GET /transactions/{id}` | Canonical transaction browsing and source-ID resolution |
 | `GET /filters`, `GET /data/status` | Filter values, coverage, and freshness |
-| `GET /anomalies` | Explicit detection-unavailable state |
-| `GET /anomalies/{id}`, `GET /anomalies/{id}/explanation` | HTTP 503 until model integration |
+| `GET /anomalies` | AI-engine anomaly episodes (score, type, criticality, period) |
+| `GET /anomalies/{id}`, `GET /anomalies/{id}/explanation` | One episode and its grounded EN/FR explanation |
+| `GET /model` | Selected model, held-out test metrics, submission hash |
 
 Card identifiers and credentials are excluded from product responses. An unknown
 or unprocessed transaction ID returns 404; duplicate IDs resolve to the canonical
 record. See [the API guide](docs/backend-api.md) for filters and metric definitions.
+
+## AI engine and notebooks
+
+| Path | Contents |
+| --- | --- |
+| `src/technocraft_backend/ml/` | AI engine: cleaning, features, evidence engine, deep-ensemble consensus (AutoEncoder, VAE, Transformer-AE, k-NN, MCD), fusion/decision, explanations, forecasting and other extensions |
+| `notebooks/` | The four benchmark/generalisation notebooks, already executed, with `figures/` |
+| `artifacts/` | Results of the last run: merchant-day scores, incidents, model selection, evaluations |
+| `outputs/y_pred_anomalies.csv` | Prediction file (711 rows, same order as the template) |
+| `docs/models/` | Model report, test metrics, engine architecture, decision log, PDF reports |
+| `requirements-ml.txt` | Extra packages needed to re-run the engine (torch, scikit-learn, LightGBM, …) |
+
+The Docker stack serves the stored results and does not need the ML packages.
+To re-run the engine on the host (about 3 minutes; deterministic), then rebuild
+so the containers serve the new results:
+
+```bash
+uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.run
+docker compose up -d --build --wait
+```
+
+Other engine commands, all from the repository root with the same `uv run --with-requirements requirements-ml.txt` prefix:
+
+```bash
+python -m technocraft_backend.ml.pipeline.evaluation   # artifacts/evaluation.json + docs/models/MODEL_REPORT.md
+python -m technocraft_backend.ml.pipeline.holdout      # held-out TEST metrics -> docs/models/TEST_METRICS.md
+pytest -q tests/ml                                     # engine guarantees (~8 min)
+```
+
+To re-execute the notebooks (about 1.5 hours):
+
+```bash
+uv run --with-requirements notebooks/requirements.txt jupyter nbconvert --to notebook --execute --inplace \
+  --ExecutePreprocessor.timeout=3600 notebooks/0*.ipynb
+```
 
 ## Python development and verification
 

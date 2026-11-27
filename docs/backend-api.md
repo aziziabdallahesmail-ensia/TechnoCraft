@@ -120,9 +120,10 @@ is undefined. `previous_period` makes the comparison dates explicit.
 | `GET /transactions/{source_id}` | Source outcome, canonical ID, duplicate flag, quality flags, and canonical transaction if available |
 | `GET /filters` | Distinct merchant/category/channel/status/split values matching the selected filters |
 | `GET /data/status` | Effective filters, coverage, and data freshness |
-| `GET /anomalies` | Validated merchant/date/type/criticality filters and pagination; explicit unavailable state |
-| `GET /anomalies/{id}` | HTTP 503 `detection_unavailable` until model integration |
-| `GET /anomalies/{id}/explanation` | HTTP 503 `detection_unavailable` until model integration |
+| `GET /anomalies` | AI-engine anomaly episodes, highest score first; merchant/category/split/date/type/criticality filters and pagination |
+| `GET /anomalies/{id}` | One episode (e.g. `EP-0001`); 404 if unknown |
+| `GET /anomalies/{id}/explanation` | Grounded EN/FR explanation of the episode's peak day; 404 if unknown |
+| `GET /model` | Selected model, held-out test metrics, and the submission file's row count, flags, and SHA-256 |
 
 Summary KPIs are transaction count, total amount, average amount, active merchant
 count, accepted count, declined count, and declined rate. Trends and breakdowns
@@ -142,12 +143,22 @@ code and no transaction payload. Unknown/unprocessed IDs return 404. No route
 returns raw or masked card numbers, fingerprints, database credentials, or raw
 source rows.
 
-Anomaly lists return `availability: "not_configured"`, `message: "Detection
-unavailable"`, `total: null`, and an empty `items` array. Null distinguishes
-unavailable detection from a real zero-result run. Future response contracts cover
-merchant, period, anomaly type, continuous score, criticality, affected indicator,
-observed/reference values, contributing factors, and explanation text. No model
-or explanation-generation logic is included.
+Anomalies come from the integrated AI engine (`src/technocraft_backend/ml/`),
+read from `artifacts/merchant_day_scores.csv`; the routes do not touch the
+database. Each item is an *episode*: consecutive flagged days of one merchant, with
+its period, dominant `anomaly_type` (`DROP_VOLUME`, `INTERRUPTION`, `SURGE_VOLUME`,
+`SPIKE_AMOUNT`, `SPIKE_DECLINED`, `SPIKE_CANCELLED`, `SPIKE_REFUNDED`,
+`CHANNEL_SHIFT`, `DRIFT_DOWN`, `ATYPICAL`), peak `score` (0–100), `criticality`
+(`medium`/`high`/`critical`), `days`, category, and split. `payment_channel` and
+`transaction_status` filters do not apply to episodes and are ignored. Lists return
+`availability: "available"` and the real total. If the engine's artifacts are
+missing, lists fall back to `availability: "not_configured"` with `total: null`, and
+detail/explanation return HTTP 503 `detection_unavailable`.
+
+Explanations give the affected indicator, observed and reference values,
+contributing factors with weights, English and French text, the recommended action
+with its owning team, estimated impact in DZD, the explained day, the evidence
+level, and any network incident shared with other merchants.
 
 Freshness uses processing/publication timestamps and worker heartbeat rather than
 the historical transaction date. A heartbeat older than 30 seconds is stale;

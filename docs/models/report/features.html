@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SATIM Pulse — Feature Catalogue</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 16mm 14mm; }
+  :root { --ink:#191919; --muted:#5f6368; --line:#e3e5e8; --accent:#257de0; --soft:#f3f6fa; --req:#1757ac; --reqbg:#e5effb; --inn:#a8461a; --innbg:#fdeee6; --good:#1a7f2e; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); font-size: 9.6pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 26pt; margin: 18px 0 4px; letter-spacing: -0.4px; }
+  h2 { font-size: 14pt; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--accent); break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12px 0 5px; color: var(--accent); break-after: avoid; }
+  p { margin: 4px 0; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 8.3pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  table { width: 100%; border-collapse: collapse; margin: 5px 0 10px; font-size: 8.6pt; }
+  th { text-align: left; background: var(--soft); font-weight: 600; }
+  th, td { border: 1px solid var(--line); padding: 3px 5px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  .feat { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px 6px; margin: 7px 0; break-inside: avoid; }
+  .feat h4 { margin: 0 0 3px; font-size: 10.2pt; display: flex; align-items: center; gap: 7px; }
+  .feat .row { display: grid; grid-template-columns: 52px 1fr; gap: 4px; margin: 2px 0; }
+  .feat .lbl { font-size: 7.6pt; font-weight: 700; color: var(--muted); text-transform: uppercase; padding-top: 1px; }
+  .tag { font-size: 7.2pt; font-weight: 700; padding: 1px 6px; border-radius: 3px; letter-spacing: .3px; white-space: nowrap; }
+  .req { background: var(--reqbg); color: var(--req); } .inn { background: var(--innbg); color: var(--inn); }
+  .file { font-size: 7.6pt; color: var(--muted); margin-left: auto; font-weight: 400; font-family: "SF Mono", Menlo, monospace; }
+  .cover { height: 262mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .badge { display:inline-block; background: var(--accent); color:#fff; border-radius: 4px; padding: 2px 8px; font-size: 8.5pt; font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 12px 0; }
+  .kpi { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; } .kpi b { display:block; font-size: 15pt; } .kpi span { font-size: 8pt; color: var(--muted); }
+  .note { border-left: 4px solid var(--accent); background: #fbfcfe; border-radius: 5px; padding: 6px 10px; margin: 6px 0; break-inside: avoid; }
+  .muted { color: var(--muted); }
+  .best { background: #eef5fd; font-weight: 600; }
+  .page { break-before: page; }
+  .legend { display:flex; gap: 14px; align-items:center; margin: 6px 0 10px; font-size: 8.8pt; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <span class="badge">TechnoCraft 2026 · ENSIA × SATIM</span>
+    <h1>SATIM Pulse — Feature Catalogue</h1>
+    <div style="font-size:13pt;color:#333">Every feature: what it is, why it exists, how it works — and whether the specification asked for it or it is our innovation. Followed by the train and test metrics of every model.</div>
+    <div class="legend" style="margin-top:16px"><span class="tag req">REQUIRED</span> asked for by the participant specification <span class="tag inn">INNOVATION</span> added by us, beyond the specification</div>
+    <div class="kpis">
+      <div class="kpi"><b>0.951</b><span>Anomaly engine — TEST F1 (5-fold, hidden merchants)</span></div>
+      <div class="kpi"><b>0.968</b><span>Anomaly engine — TRAIN F1</span></div>
+      <div class="kpi"><b>1.00 / 1.00</b><span>TEST episode precision / recall</span></div>
+      <div class="kpi"><b>0.15–0.57</b><span>TEST F1 of the 4 rejected alternatives</span></div>
+      <div class="kpi"><b>25.8 %</b><span>Forecast TEST error (naive: 33.3 %)</span></div>
+      <div class="kpi"><b>80.8 %</b><span>Forecast TEST 80 % interval coverage</span></div>
+      <div class="kpi"><b>0 / 35</b><span>False alarms on the 1 Nov holiday</span></div>
+      <div class="kpi"><b>15 / 15</b><span>Automated tests (incl. anti-leakage)</span></div>
+    </div>
+  </div>
+  <div>
+    <h3>Contents</h3>
+    <ol style="margin:0;padding-left:18px">
+      <li>Feature summary (required vs innovation)</li>
+      <li>Data features</li>
+      <li>Anomaly-detection features</li>
+      <li>Explanation & explainability features</li>
+      <li>Dashboard & navigation features</li>
+      <li>Extensions E1–E4</li>
+      <li>Compliance, privacy & quality features</li>
+      <li>Metrics of every model — train and test</li>
+    </ol>
+    <p class="muted" style="margin-top:10px">Metrics: anomaly detection is scored per merchant-day on y_train (1,890 days, 31 anomalous, 7 episodes). "TEST" = merchants whose labels were hidden from every learning step. The organisers' own test labels are not available and remain the final judge.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 1 -->
+<h2>1. Feature summary</h2>
+<table>
+<tr><th style="width:4%">#</th><th>Feature</th><th style="width:15%">Type</th><th style="width:18%">Section</th></tr>
+<tr><td>1</td><td>Data cleaning with justified policy & report</td><td><span class="tag req">REQUIRED</span></td><td>2.1</td></tr>
+<tr><td>2</td><td>Card-number pseudonymisation at load time</td><td><span class="tag req">REQUIRED</span></td><td>2.2</td></tr>
+<tr><td>3</td><td>Merchant-day grid with explicit zero days</td><td><span class="tag inn">INNOVATION</span></td><td>2.3</td></tr>
+<tr><td>4</td><td>AI anomaly engine inside the backend (S1–S5)</td><td><span class="tag req">REQUIRED</span></td><td>3.1</td></tr>
+<tr><td>5</td><td>Robust per-merchant baseline</td><td><span class="tag inn">INNOVATION</span></td><td>3.2</td></tr>
+<tr><td>6</td><td>Weekday factors per category</td><td><span class="tag inn">INNOVATION</span></td><td>3.3</td></tr>
+<tr><td>7</td><td>Holiday effect measured on peers</td><td><span class="tag req">REQUIRED</span> + <span class="tag inn">INNOVATION</span></td><td>3.4</td></tr>
+<tr><td>8</td><td>Contamination gate</td><td><span class="tag inn">INNOVATION</span></td><td>3.5</td></tr>
+<tr><td>9</td><td>Cold-start baseline for new merchants</td><td><span class="tag req">REQUIRED</span> + <span class="tag inn">INNOVATION</span></td><td>3.6</td></tr>
+<tr><td>10</td><td>Statistical evidence per signal (−log10 p)</td><td><span class="tag inn">INNOVATION</span></td><td>3.7</td></tr>
+<tr><td>11</td><td>Per-channel rejection test</td><td><span class="tag inn">INNOVATION</span></td><td>3.8</td></tr>
+<tr><td>12</td><td>Outlier-proof amount test</td><td><span class="tag inn">INNOVATION</span></td><td>3.9</td></tr>
+<tr><td>13</td><td>Cancellations, refunds, channel-mix, drift detectors</td><td><span class="tag inn">INNOVATION</span></td><td>3.10</td></tr>
+<tr><td>14</td><td>Multi-day evidence windows</td><td><span class="tag inn">INNOVATION</span></td><td>3.11</td></tr>
+<tr><td>15</td><td>Network (multi-merchant) incident scan</td><td><span class="tag req">REQUIRED</span> + <span class="tag inn">INNOVATION</span></td><td>3.12</td></tr>
+<tr><td>16</td><td>Isolation Forest (atypical profile)</td><td><span class="tag req">REQUIRED</span> (S5)</td><td>3.13</td></tr>
+<tr><td>17</td><td>Fusion into a continuous 0–100 score</td><td><span class="tag req">REQUIRED</span></td><td>3.14</td></tr>
+<tr><td>18</td><td>Hysteresis decision & episodes</td><td><span class="tag inn">INNOVATION</span></td><td>3.15</td></tr>
+<tr><td>19</td><td>Onset refinement & gap bridging</td><td><span class="tag inn">INNOVATION</span></td><td>3.16</td></tr>
+<tr><td>20</td><td>Learned threshold (plateau-centre rule)</td><td><span class="tag inn">INNOVATION</span></td><td>3.17</td></tr>
+<tr><td>21</td><td>Criticality levels & anomaly types</td><td><span class="tag req">REQUIRED</span></td><td>3.18</td></tr>
+<tr><td>22</td><td>Merchant health score</td><td><span class="tag inn">INNOVATION</span></td><td>3.19</td></tr>
+<tr><td>23</td><td>Plain-language explanation (EN/FR)</td><td><span class="tag req">REQUIRED</span></td><td>4.1</td></tr>
+<tr><td>24</td><td>Proof of grounding</td><td><span class="tag req">REQUIRED</span></td><td>4.2</td></tr>
+<tr><td>25</td><td>Exact Shapley decomposition of the score</td><td><span class="tag inn">INNOVATION</span></td><td>4.3</td></tr>
+<tr><td>26</td><td>SHAP for Isolation Forest & forecast</td><td><span class="tag inn">INNOVATION</span></td><td>4.4</td></tr>
+<tr><td>27</td><td>"Why NOT" — counterfactual normal ranges</td><td><span class="tag inn">INNOVATION</span></td><td>4.5</td></tr>
+<tr><td>28</td><td>Decision trace & expected-value formula</td><td><span class="tag inn">INNOVATION</span></td><td>4.6</td></tr>
+<tr><td>29</td><td>Holiday counterfactual</td><td><span class="tag inn">INNOVATION</span></td><td>4.7</td></tr>
+<tr><td>30</td><td>Overview dashboard (10-second view)</td><td><span class="tag req">REQUIRED</span></td><td>5.1</td></tr>
+<tr><td>31</td><td>Global filters (period, channel, category, merchant)</td><td><span class="tag req">REQUIRED</span></td><td>5.2</td></tr>
+<tr><td>32</td><td>Merchant, transaction & anomaly views + navigation</td><td><span class="tag req">REQUIRED</span></td><td>5.3</td></tr>
+<tr><td>33</td><td>Merchant × day anomaly heatmap</td><td><span class="tag inn">INNOVATION</span></td><td>5.4</td></tr>
+<tr><td>34</td><td>Model lab page</td><td><span class="tag inn">INNOVATION</span></td><td>5.5</td></tr>
+<tr><td>35</td><td>Light/dark theme, CSV export, bilingual UI text</td><td><span class="tag inn">INNOVATION</span></td><td>5.6</td></tr>
+<tr><td>36</td><td>E1 — 7-day forecast with intervals & backtest</td><td><span class="tag req">REQUIRED</span> (extension)</td><td>6.1</td></tr>
+<tr><td>37</td><td>E2 — "Ask the dashboard" assistant</td><td><span class="tag req">REQUIRED</span> (extension)</td><td>6.2</td></tr>
+<tr><td>38</td><td>E3 — triage & strict priority queue</td><td><span class="tag req">REQUIRED</span> (extension)</td><td>6.3</td></tr>
+<tr><td>39</td><td>Replay mode (as-of slider)</td><td><span class="tag inn">INNOVATION</span></td><td>6.4</td></tr>
+<tr><td>40</td><td>E4 — root-cause maps & bank brief</td><td><span class="tag req">REQUIRED</span> (extension)</td><td>6.5</td></tr>
+<tr><td>41</td><td>Impact in DZD + owner + first steps</td><td><span class="tag inn">INNOVATION</span></td><td>6.6</td></tr>
+<tr><td>42</td><td>Zero prohibited wording</td><td><span class="tag req">REQUIRED</span></td><td>7.1</td></tr>
+<tr><td>43</td><td>Generated, deterministic submission file</td><td><span class="tag req">REQUIRED</span></td><td>7.2</td></tr>
+<tr><td>44</td><td>Held-out test evaluation (hidden-label merchants)</td><td><span class="tag req">REQUIRED</span> + <span class="tag inn">INNOVATION</span></td><td>7.3</td></tr>
+<tr><td>45</td><td>Label-free engine & anti-leakage tests</td><td><span class="tag inn">INNOVATION</span></td><td>7.4</td></tr>
+<tr><td>46</td><td>One-command run, docs & Decision Log</td><td><span class="tag req">REQUIRED</span></td><td>7.5</td></tr>
+</table>
+<p class="muted">"REQUIRED + INNOVATION" = the specification asks for the outcome; the way we achieve it is our own design.</p>
+
+<!-- ================================================================ 2 -->
+<h2 class="page">2. Data features</h2>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 2.1 Data cleaning with a justified policy <span class="file">pipeline/cleaning.py</span></h4>
+<div class="row"><span class="lbl">What</span><span>Cleans both transaction files and shows a per-step report (Model lab).</span></div>
+<div class="row"><span class="lbl">Why</span><span>The spec asks to "centralise, clean, and exploit" the data and to justify what counts as a valid record. Dirty data creates fake anomalies.</span></div>
+<div class="row"><span class="lbl">How</span><span>Exact duplicates removed (153 train / 58 test) · missing amount kept for counts, excluded from value (44 / 22) · negative "Accepted" amounts treated as sign errors → absolute value, flagged (35 / 8) · zero amounts excluded from ticket statistics · missing channel → "Unknown" (195 / 71) · missing category imputed from the merchant's single category (475 / 192).</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 2.2 Card-number pseudonymisation <span class="file">pipeline/cleaning.py</span></h4>
+<div class="row"><span class="lbl">What</span><span><code>masked_pan</code> never leaves the loading step.</span></div>
+<div class="row"><span class="lbl">Why</span><span>Privacy rule: card numbers must never be exposed.</span></div>
+<div class="row"><span class="lbl">How</span><span>Replaced by a salted SHA-256 token (<code>card_token</code>) and the column is dropped, so no later module or API can access it. The UI shows only a pseudonymous card reference. A test scans API responses for the card-number pattern.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 2.3 Merchant-day grid with explicit zero days <span class="file">pipeline/features.py</span></h4>
+<div class="row"><span class="lbl">What</span><span>One row per merchant per calendar day, from its first transaction to the last date — including days with no payment.</span></div>
+<div class="row"><span class="lbl">Why</span><span>A day with no transaction does not appear in the raw data; without the zero row, an interruption would be invisible.</span></div>
+<div class="row"><span class="lbl">How</span><span>Aggregates counts by status, accepted value, largest payment, value without it, distinct cards, active hours, longest silent gap, counts and rejections per channel; then re-indexes onto the full calendar.</span></div></div>
+
+<!-- ================================================================ 3 -->
+<h2>3. Anomaly-detection features</h2>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 3.1 AI anomaly engine inside the backend (signals S1–S5) <span class="file">pipeline/run.py</span></h4>
+<div class="row"><span class="lbl">What</span><span>Detects S1 sudden drop, S2 surge in volume or amounts, S3 rejection rise, S4 interruption, S5 atypical activity.</span></div>
+<div class="row"><span class="lbl">Why</span><span>Core requirement; must run inside the backend, not in a notebook.</span></div>
+<div class="row"><span class="lbl">How</span><span>Run automatically at server start (≈ 8 s) and on demand (<code>POST /api/pipeline/rerun</code>): baseline → evidence → network layer → fusion → decision → explanations. Features 3.2–3.18 describe each part.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.2 Robust per-merchant baseline <span class="file">pipeline/detector.py</span></h4>
+<div class="row"><span class="lbl">What</span><span>For every merchant and day, the expected value of each indicator.</span></div>
+<div class="row"><span class="lbl">Why</span><span>"Abnormal" only means something relative to a well-defined "normal". The spec leaves this definition to the team.</span></div>
+<div class="row"><span class="lbl">How</span><span><code>expected = level × weekday factor × holiday factor</code>, where level = <b>median</b> of the last ≤ 28 normal days (robust to outliers). Computed day by day using only past days (online, no look-ahead).</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.3 Weekday factors per category <span class="file">detector.py · dow_factors</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Friday and Saturday (Algerian weekend) are ≈ 11 % busier; without correction, every weekend looks like a surge and every Thursday like a drop.</span></div>
+<div class="row"><span class="lbl">How</span><span>Multiplicative factor per category and weekday, shrunk toward the network profile (k = 20) for stability; estimated on robustly trimmed days (no labels).</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> <span class="tag inn">INNOVATION</span> 3.4 Holiday effect measured on peers <span class="file">detector.py · run_engine</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The spec warns about public-holiday shifts in the test set. On 1 Nov shops fell to ≈ 23 % of normal while restaurants stayed at 104 % — a fixed factor would be wrong for half the categories.</span></div>
+<div class="row"><span class="lbl">How</span><span>Official Algerian holiday calendar (cited). On a holiday, each merchant's expectation is multiplied by the median ratio observed on the <i>other</i> merchants of its category that same day. Result: <b>0 / 35 merchants flagged on 1 Nov</b> (max score 37.8; without this feature 55.1).</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.5 Contamination gate <span class="file">detector.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>If a 6-day outage entered the baseline, the model would learn that "zero" is normal and stop seeing the outage.</span></div>
+<div class="row"><span class="lbl">How</span><span>Any day with evidence ≥ 4 is excluded from future baselines; holidays too.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> <span class="tag inn">INNOVATION</span> 3.6 Cold-start baseline for new merchants <span class="file">detector.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The test contains a newly onboarded merchant (MER-6060) with no history.</span></div>
+<div class="row"><span class="lbl">How</span><span>Its short own history is blended with the median level of its category peers (3 pseudo-days); its opening threshold is raised by 12 points during its first week.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.7 Statistical evidence per signal (−log10 p) <span class="file">detector.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Counts are small integers and rates depend on volume — a mean ± k·σ rule is wrong for them (test F1 0.15). One common scale lets signals be compared and explained ("a 1-in-100,000 day").</span></div>
+<div class="row"><span class="lbl">How</span><span>Drop / surge / interruption: <b>negative binomial</b> (dispersion estimated from data). Rejections, cancellations, refunds: <b>beta-binomial</b>. Value: <b>log-normal</b>. Each test gives a p-value → evidence = −log10(p), capped at 15.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.8 Per-channel rejection test <span class="file">detector.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>A gateway failure on one channel is diluted in a merchant's overall daily rejection rate.</span></div>
+<div class="row"><span class="lbl">How</span><span>The beta-binomial test is also run per payment channel against that channel's usual rate, with a Bonferroni penalty for testing several channels; the strongest result is kept.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.9 Outlier-proof amount test <span class="file">detector.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>A single huge payment (e.g. 600,000 DZD) must not create an "amount surge".</span></div>
+<div class="row"><span class="lbl">How</span><span>Evidence uses <code>min(z of total value, z of average ticket without the largest payment)</code>: both must be high, i.e. the whole basket shifted.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.10 Extra detectors: cancellations, refunds, channel mix, gradual drift <span class="file">detector.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The S1–S5 list is "a floor, not a limit". The test set contains a surge with cancellations and a gradual decline.</span></div>
+<div class="row"><span class="lbl">How</span><span>Beta-binomial for cancellation and refund rates; G-test of the channel distribution vs usual; drift = last-7-day level vs the level 15–56 days earlier (current day must also be low).</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.11 Multi-day evidence windows <span class="file">detector.py · multi_day_evidence</span></h4>
+<div class="row"><span class="lbl">Why</span><span>A merchant at 45 % of normal for one day is noise; three days in a row is an incident.</span></div>
+<div class="row"><span class="lbl">How</span><span>Observed and expected totals over 2, 3 and 4-day windows are pooled and re-tested (penalised for testing 3 windows); every day of the window must deviate the same way and the current day must carry evidence itself. Train recall 0.81 → 0.97 thanks to this feature.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> <span class="tag inn">INNOVATION</span> 3.12 Network (multi-merchant) incident scan <span class="file">pipeline/systemic.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The spec announces multi-merchant incidents in the test set. One merchant with 3 rejections is weak evidence; 25 merchants together are certain.</span></div>
+<div class="row"><span class="lbl">How</span><span>Beta-binomial test per channel and day at network level; if significant, an exact <b>scan statistic</b> over all hour windows finds when it happened. Merchants with ≥ 2 rejections in the window become members and gain evidence. Found 5 Nov: E-commerce 09:00–20:59, 88 % rejected vs 2.5 % outside, 25 merchants.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 3.13 Isolation Forest — atypical profile (S5) <span class="file">pipeline/model.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Catches unusual <i>combinations</i> of indicators that no single test sees.</span></div>
+<div class="row"><span class="lbl">How</span><span>scikit-learn Isolation Forest (400 trees) on 9 deviation features (activity, value, ticket, rejection / cancellation / refund excess, channel mix, active hours, cards per payment). Its score becomes an empirical p-value → supporting evidence.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 3.14 Fusion into a continuous 0–100 score <span class="file">model.py · fuse</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The spec requires a continuous anomaly score (used for ranking evaluation).</span></div>
+<div class="row"><span class="lbl">How</span><span><code>E = strongest evidence + 0.15 × max(0, second − 1.3)</code> (bonus when two detectors agree); <code>score = 100 × (1 − e^(−E/5))</code>. Type = signal of the strongest evidence.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.15 Hysteresis decision & episodes <span class="file">model.py · decide</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The test score is capped if <i>episode</i> precision &lt; 0.40, so isolated noisy alerts are the main risk.</span></div>
+<div class="row"><span class="lbl">How</span><span>Open an episode at score ≥ learned threshold (55); extend to adjacent same-family days at ≥ 42. Consecutive flagged days form an episode.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.16 Onset refinement & gap bridging <span class="file">model.py · decide</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Held-out errors showed slow-starting drops confirmed late and single weaker days inside episodes.</span></div>
+<div class="row"><span class="lbl">How</span><span>After an episode is confirmed, walk back up to 3 days while each day deviates the same way (p &lt; 0.1); bridge a single unflagged day between two flagged days of the same signal. Both only grow existing episodes — they cannot create false ones. Network incidents excluded (already time-localised). Detection delay → 0 days.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.17 Learned threshold (plateau-centre rule) <span class="file">pipeline/holdout.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>A hand-set threshold is arbitrary; the threshold is the engine's only supervised parameter.</span></div>
+<div class="row"><span class="lbl">How</span><span>Each run tries thresholds 45–80 on labelled days; keeps those with episode precision ≥ 0.6 and F1 within 0.01 of the best; picks the <b>centre</b> of that plateau (largest safety margin). Currently 55.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 3.18 Criticality levels & anomaly types <span class="file">model.py · config.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Critical ≥ 90, High ≥ 78, Medium otherwise (an episode takes its worst day). Types: DROP_VOLUME, INTERRUPTION, SURGE_VOLUME, SPIKE_AMOUNT, SPIKE_DECLINED, SPIKE_CANCELLED, SPIKE_REFUNDED, CHANNEL_SHIFT, DRIFT_DOWN, ATYPICAL — each with an owner team.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 3.19 Merchant health score (0–100) <span class="file">pipeline/run.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Operators need to see at a glance which merchants are fragile, not only individual alerts.</span></div>
+<div class="row"><span class="lbl">How</span><span>Exponentially weighted recent evidence (half-life 3 days) mapped to 0–100; shown as a ring per merchant; merchants list sorted lowest first.</span></div></div>
+
+<!-- ================================================================ 4 -->
+<h2 class="page">4. Explanation & explainability features</h2>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 4.1 Plain-language explanation (English / French) <span class="file">pipeline/explain.py</span></h4>
+<div class="row"><span class="lbl">What</span><span>For every anomaly: merchant, period, indicator, observed vs historical reference, how the reference was built, how rare the deviation is, contributing factors with weights, hour and channel context, network incident, episode position, impact, owner and action.</span></div>
+<div class="row"><span class="lbl">Why</span><span>Required; must be understandable without technical help.</span></div>
+<div class="row"><span class="lbl">How</span><span>A <b>facts</b> object is computed first; fixed templates turn it into sentences. The text is never free-written, so it cannot invent anything.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 4.2 Proof of grounding <span class="file">explain.py · verify_facts</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The spec asks how you prove an explanation reflects real data rather than generic text.</span></div>
+<div class="row"><span class="lbl">How</span><span>Every number in the explanation is recomputed independently from the raw transactions and shown as "claimed vs recomputed ✓". A test checks every explanation.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 4.3 Exact Shapley decomposition of the score <span class="file">pipeline/xai.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>"Nothing is a black box": each detector's exact share of the score.</span></div>
+<div class="row"><span class="lbl">How</span><span>Shapley values of the fusion function computed exactly over all coalitions of detectors; they add up exactly to the score (test: error &lt; 10⁻⁶). Example: network incident +47.5, rejections +27.9 → 83.5 points.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 4.4 SHAP for the Isolation Forest and the forecast <span class="file">xai.py · forecast.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Isolation Forest: <code>shap.TreeExplainer</code> → each of its 9 features' push toward "atypical". Forecast: LightGBM's built-in TreeSHAP (<code>pred_contrib</code>) → each feature's % effect on the predicted day ("Weekend +12.3 %"). A test checks that SHAP values rebuild the forecast.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 4.5 "Why NOT" — counterfactual normal ranges <span class="file">xai.py · normal_ranges</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Operators also ask why something was <i>not</i> flagged.</span></div>
+<div class="row"><span class="lbl">How</span><span>Using the same statistical models, computes for that day the values at which each test would trigger ("flagged as a drop if ≤ 2, as a surge if ≥ 39", "flagged if ≥ 8 of 20 payments are rejected") and shows whether the observed value is inside.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 4.6 Decision trace & expected-value formula <span class="file">xai.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Names the exact rule that produced the yes/no (open, extend, onset, bridge, watch, normal; cold start, holiday, network incident) and prints the expectation with real numbers: <code>18.36 × 0.95 (weekday) × 1.00 (holiday) = 17.38</code> with the dates of the reference days.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 4.7 Holiday counterfactual <span class="file">xai.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Recomputes the score without the holiday adjustment: "Without it, about 14 transactions would have been expected and the score would be 55 instead of 9."</span></div></div>
+
+<!-- ================================================================ 5 -->
+<h2>5. Dashboard & navigation features</h2>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 5.1 Overview dashboard — the 10-second view <span class="file">frontend/pages/Overview.tsx</span></h4>
+<div class="row"><span class="lbl">How</span><span>Top banner: number of open incidents and where to start. KPI tiles (transactions, accepted value, rejection rate, anomalous merchant-days, merchants affected) with change vs previous period. Network activity vs expected chart with anomaly markers and holiday line. Priority queue top 5. Rejection rate by channel. Anomalies by type.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 5.2 Global filters <span class="file">frontend/App.tsx</span></h4>
+<div class="row"><span class="lbl">How</span><span>Period presets (all data, test period, last 14 / 7 days) + date pickers, channel and category selectors shared by every page; merchant filter on lists and transactions; every API endpoint accepts these parameters.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 5.3 Merchant, transaction & anomaly views + navigation <span class="file">pages/*.tsx</span></h4>
+<div class="row"><span class="lbl">How</span><span>Merchants list (health, status, sparkline vs expected) → merchant detail (expected ±2σ band, episodes, channels, hour × day map, forecast) → transactions explorer (pseudonymous card reference, data-quality flags) → anomalies list → explanation page. Clicking any chart point or heatmap cell opens that day's explanation; deep links; previous/next day.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 5.4 Merchant × day anomaly heatmap <span class="file">components/charts.tsx</span></h4>
+<div class="row"><span class="lbl">How</span><span>Every merchant-day as a cell coloured by anomaly score; flagged days outlined; holidays marked. Shows the 5 Nov network incident as a vertical stripe instantly.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 5.5 Model lab page <span class="file">pages/ModelLab.tsx</span></h4>
+<div class="row"><span class="lbl">How</span><span>Pipeline explanation, train and held-out test metrics of every model, PR curve, recall by type, rejected alternatives, ablations, threshold trade-off, global Shapley/SHAP importance, cleaning report, submission hash.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 5.6 Light/dark theme, CSV export, bilingual explanations <span class="file">frontend</span></h4>
+<div class="row"><span class="lbl">How</span><span>Theme toggle with accessible palette; anomalies export to CSV; one-click English ⇄ French on every explanation.</span></div></div>
+
+<!-- ================================================================ 6 -->
+<h2 class="page">6. Extensions E1–E4</h2>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 6.1 E1 — 7-day forecast with uncertainty & backtest <span class="file">extensions/forecast.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Anticipate drops and capacity peaks before they escalate.</span></div>
+<div class="row"><span class="lbl">How</span><span>One global LightGBM <b>quantile</b> model (P10/P50/P90) for all merchants, horizons 1–7 days, trained on normal days only. Features: weekday, weekend, holiday, same weekday last week, 7-day mean, 28-day median, trend, zero days, merchant age, category, recent rejection rate. <b>Conformal calibration</b> on training-period folds makes the 80 % band really cover 80 %. Look-ahead alerts (expected drop / capacity peak). Merchant and network level. Metrics in section 8.4.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 6.2 E2 — "Ask the dashboard" assistant <span class="file">extensions/assistant.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>Fast answers for operators, in their language, without breaking banking secrecy.</span></div>
+<div class="row"><span class="lbl">How</span><span><b>No external AI service</b> (data residency): a local parser detects language (English, French, Algerian Darija in Latin or Arabic script), question type and entities (merchant, dates like "5 nov" / "lbareh", channel, category), then calls read-only functions on computed metrics. Every answer shows its evidence and links to the screen. Honest refusals: prohibited wording, card data, out-of-scope topics.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 6.3 E3 — triage & strict priority queue <span class="file">extensions/triage.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Merchant-days sharing a network root cause become one incident; other episodes become merchant incidents. Priority = 35 % impact (DZD, log scale) + 25 % urgency (ongoing / recovering / resolved) + 20 % confidence + 10 % breadth + 10 % actionability → strict rank 1, 2, 3… with deterministic tie-break. Each incident shows who acts and first steps. Acknowledge / assign / note actions are stored in a separate SQLite table — raw data is never modified.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 6.4 Replay mode (as-of slider) <span class="file">pages/Triage.tsx</span></h4>
+<div class="row"><span class="lbl">How</span><span>Recomputes the queue as of any past date: incidents appear, escalate, recover and resolve day by day — ideal for demonstrations and post-mortems.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 6.5 E4 — root-cause maps & merchant brief for banks <span class="file">pages/Network.tsx · extensions/brief.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Root-cause page: detected network incidents with window and members, channel × day rejection map, category × day activity map (separates holidays from outages), channel × hour map of the worst day. Printable one-page merchant brief for acquiring banks: status, trends vs previous period, episodes with explanations (network incidents marked as not merchant-specific), 7-day outlook — built only from computed metrics, no card data.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 6.6 Impact in DZD + owner team + first steps <span class="file">explain.py · triage.py</span></h4>
+<div class="row"><span class="lbl">How</span><span>Impact per anomaly: missing accepted value for drops, rejected value above the usual rate for rejections, extra value for surges. Each signal maps to an owner team (e.g. Gateway & Authorization Ops) and an ordered checklist.</span></div></div>
+
+<!-- ================================================================ 7 -->
+<h2>7. Compliance, privacy & quality features</h2>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 7.1 Zero prohibited wording <span class="file">config.py · tests</span></h4>
+<div class="row"><span class="lbl">How</span><span>Operational anomalies only. The prohibited words (English, French, Arabic) are stored encoded and checked by two tests (in outputs and in source code); the assistant refuses such questions.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 7.2 Generated, deterministic submission file <span class="file">pipeline/run.py</span></h4>
+<div class="row"><span class="lbl">How</span><span><code>outputs/y_pred_anomalies.csv</code> is computed from X_test at every start — 711 rows in template order, 0/1 flag + continuous score. Fixed seeds; a test checks the SHA-256 is identical across runs. No test date or merchant is hard-coded.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> <span class="tag inn">INNOVATION</span> 7.3 Held-out test evaluation <span class="file">pipeline/holdout.py</span></h4>
+<div class="row"><span class="lbl">Why</span><span>The spec asks for validation metrics; training metrics alone are optimistic.</span></div>
+<div class="row"><span class="lbl">How</span><span>Labels of a group of merchants are hidden; everything learned from labels uses the other merchants only, then predicts the hidden ones. Split by merchant (all 7 episodes fall in 17–24 Oct). Two protocols: fixed 70/30 split and 5-fold stratified merchant cross-validation.</span></div></div>
+
+<div class="feat"><h4><span class="tag inn">INNOVATION</span> 7.4 Label-free engine & anti-leakage tests <span class="file">detector.py · tests</span></h4>
+<div class="row"><span class="lbl">How</span><span>Weekday factors and dispersion come from statistically trimmed days, not labels; the only supervised parameter is the threshold. Tests: (1) engine scores identical with or without labels; (2) flipping hidden merchants' labels changes neither the threshold nor any supervised prediction.</span></div></div>
+
+<div class="feat"><h4><span class="tag req">REQUIRED</span> 7.5 One-command run, documentation & Decision Log <span class="file">run.sh · docs/</span></h4>
+<div class="row"><span class="lbl">How</span><span><code>./run.sh</code> installs, builds and serves everything; Makefile shortcuts (<code>make predict / evaluate / test</code>). README, ARCHITECTURE.md, MODEL_REPORT.md, TEST_METRICS.md, Decision Log (17 entries), 15 automated tests.</span></div></div>
+
+<!-- ================================================================ 8 -->
+<h2 class="page">8. Metrics of every model — train and test</h2>
+<div class="note"><b>How to read.</b> TRAIN = labelled merchant-days the model learned from. TEST = merchants whose labels were hidden from every learning step. "Test (70/30)": fixed split, 24 train / 11 test merchants (594 test days, 8 anomalous, 3 episodes). "Test (5-fold)": every merchant hidden once — all 1,890 days scored, the most reliable test figure. Accuracy is ≈ 0.98 for everyone because 98 % of days are normal; compare <b>F1, PR-AUC, balanced accuracy and episode precision</b>.</div>
+
+<h3>8.1 Anomaly detection — train vs test for each model</h3>
+<table>
+<tr><th>Model</th><th>Set</th><th>Accuracy</th><th>Bal. acc.</th><th>Precision</th><th>Recall</th><th>F1</th><th>PR-AUC</th><th>ROC-AUC</th><th>Ep. prec.</th><th>Ep. recall</th></tr>
+<tr class="best"><td rowspan="3"><b>Our engine</b><br><span class="muted" style="font-weight:400">chosen</span></td><td>Train</td><td>0.999</td><td>0.978</td><td>1.000</td><td>0.957</td><td>0.978</td><td>0.959</td><td>0.984</td><td>1.000</td><td>1.000</td></tr>
+<tr class="best"><td>Test (70/30)</td><td>0.997</td><td>0.998</td><td>0.800</td><td>1.000</td><td>0.889</td><td>0.782</td><td>0.963</td><td>0.750</td><td>1.000</td></tr>
+<tr class="best"><td>Test (5-fold)</td><td>0.998</td><td>0.968</td><td>0.967</td><td>0.935</td><td><b>0.951</b></td><td>0.915</td><td>0.979</td><td>1.000</td><td>1.000</td></tr>
+<tr><td rowspan="3">A1 k-sigma rule</td><td>Train</td><td>0.974</td><td>0.560</td><td>0.176</td><td>0.130</td><td>0.150</td><td>0.169</td><td>0.896</td><td>0.176</td><td>0.750</td></tr>
+<tr><td>Test (70/30)</td><td>0.980</td><td>0.620</td><td>0.250</td><td>0.250</td><td>0.250</td><td>0.312</td><td>0.904</td><td>0.250</td><td>0.667</td></tr>
+<tr><td>Test (5-fold)</td><td>0.983</td><td>0.547</td><td>0.375</td><td>0.097</td><td>0.154</td><td>0.204</td><td>0.897</td><td>0.375</td><td>0.429</td></tr>
+<tr><td rowspan="3">A2 Isolation Forest (raw)</td><td>Train</td><td>0.989</td><td>0.738</td><td>0.846</td><td>0.478</td><td>0.611</td><td>0.713</td><td>0.949</td><td>0.600</td><td>0.750</td></tr>
+<tr><td>Test (70/30)</td><td>0.985</td><td>0.499</td><td>0.000</td><td>0.000</td><td>0.000</td><td>0.143</td><td>0.755</td><td>0.000</td><td>0.000</td></tr>
+<tr><td>Test (5-fold)</td><td>0.983</td><td>0.658</td><td>0.476</td><td>0.323</td><td>0.385</td><td>0.490</td><td>0.913</td><td>0.308</td><td>0.429</td></tr>
+<tr><td rowspan="3">A3 supervised LightGBM</td><td>Train</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td></tr>
+<tr><td>Test (70/30)</td><td>0.990</td><td>0.625</td><td>1.000</td><td>0.250</td><td>0.400</td><td>0.333</td><td>0.859</td><td>1.000</td><td>0.667</td></tr>
+<tr><td>Test (5-fold)</td><td>0.987</td><td>0.756</td><td>0.640</td><td>0.516</td><td>0.571</td><td>0.566</td><td>0.763</td><td>0.438</td><td>0.714</td></tr>
+<tr><td rowspan="3">A4 LightGBM on our evidence</td><td>Train</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td><td>1.000</td></tr>
+<tr><td>Test (70/30)</td><td>0.990</td><td>0.625</td><td>1.000</td><td>0.250</td><td>0.400</td><td>0.261</td><td>0.394</td><td>1.000</td><td>0.667</td></tr>
+<tr><td>Test (5-fold)</td><td>0.987</td><td>0.676</td><td>0.733</td><td>0.355</td><td>0.478</td><td>0.416</td><td>0.726</td><td>0.556</td><td>0.714</td></tr>
+</table>
+
+<h3>8.2 Generalisation — train F1 vs test F1</h3>
+<table>
+<tr><th>Model</th><th>What it is</th><th>Train F1</th><th>Test F1 (5-fold)</th><th>Verdict</th></tr>
+<tr class="best"><td>Our engine</td><td>Statistical evidence + network layer + Isolation Forest + hysteresis + onset/bridge</td><td>0.978</td><td>0.951</td><td>Generalises — almost no drop</td></tr>
+<tr><td>A1 k-sigma rule</td><td>Flag if |value − mean| ≥ k·σ (k tuned 2–5)</td><td>0.150</td><td>0.154</td><td>Underfits — wrong assumptions</td></tr>
+<tr><td>A2 Isolation Forest (raw)</td><td>Unsupervised forest on raw daily features, no baseline</td><td>0.611</td><td>0.385</td><td>Moderate drop</td></tr>
+<tr><td>A3 supervised LightGBM</td><td>Classifier trained on labels, raw features</td><td>1.000</td><td>0.571</td><td>Overfits — memorises 7 episodes</td></tr>
+<tr><td>A4 LightGBM on our evidence</td><td>Classifier trained on our evidence features</td><td>1.000</td><td>0.478</td><td>Overfits</td></tr>
+</table>
+
+<h3>8.3 Our engine — production configuration and detail</h3>
+<table>
+<tr><th>Metric (all labelled data, threshold 55)</th><th>Value</th><th>Metric</th><th>Value</th></tr>
+<tr><td>Precision / Recall / F1</td><td>0.968 / 0.968 / 0.968</td><td>Episode precision / recall</td><td>1.00 / 1.00</td></tr>
+<tr><td>PR-AUC / ROC-AUC</td><td>0.915 / 0.979</td><td>False-positive rate</td><td>0.05 % (1 of 1,859 normal days)</td></tr>
+<tr><td>TP / FP / FN</td><td>30 / 1 / 1</td><td>Mean detection delay</td><td>0 days</td></tr>
+</table>
+<table>
+<tr><th>Anomaly type</th><th>Days</th><th>Train recall</th><th>Test recall (5-fold)</th></tr>
+<tr><td>INTERRUPTION</td><td>6</td><td>1.00</td><td>1.00</td></tr>
+<tr><td>SPIKE_DECLINED</td><td>6</td><td>1.00</td><td>1.00</td></tr>
+<tr><td>SPIKE_AMOUNT</td><td>4</td><td>1.00</td><td>1.00</td></tr>
+<tr><td>ATYPICAL_SURGE</td><td>4</td><td>1.00</td><td>1.00</td></tr>
+<tr><td>DROP_VOLUME</td><td>11</td><td>0.91</td><td>0.82</td></tr>
+</table>
+<table>
+<tr><th>Ablation — component removed (train)</th><th>Effect</th></tr>
+<tr><td>Holiday adjustment</td><td>Max holiday score 37.8 → 55.1 (reaches the 55 threshold)</td></tr>
+<tr><td>Multi-day windows</td><td>Recall 0.97 → 0.81, F1 0.97 → 0.88</td></tr>
+<tr><td>Network layer</td><td>Test-period flags 49 → 31: the 5 Nov incident members are lost</td></tr>
+</table>
+
+<h3>8.4 Forecasting model (E1) — train vs test</h3>
+<table>
+<tr><th>Set</th><th>Period</th><th>WAPE transactions</th><th>Naive WAPE</th><th>Improvement</th><th>MAE (tx/day)</th><th>Network WAPE</th><th>80 % coverage</th></tr>
+<tr><td>Train (backtest)</td><td>3 – 23 Oct</td><td>23.1 %</td><td>31.2 %</td><td>−26.0 %</td><td>2.99</td><td>5.4 %</td><td>79.9 %</td></tr>
+<tr class="best"><td>Test</td><td>25 Oct – 13 Nov</td><td>25.8 %</td><td>33.3 %</td><td>−22.7 %</td><td>3.22</td><td>6.2 %</td><td>80.8 %</td></tr>
+<tr><td>Test — accepted value</td><td>25 Oct – 13 Nov</td><td>31.9 %</td><td>41.4 %</td><td>−23.0 %</td><td>—</td><td>13.4 %</td><td>81.3 %</td></tr>
+</table>
+<p class="muted">WAPE = total absolute error ÷ total actual volume (lower is better); naive = "same weekday last week". Each backtest fold is trained only on data before its start date; the interval calibration is learned on training-period folds only.</p>
+
+<h3>8.5 Behaviour on the real test period (no labels available)</h3>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>1 Nov public holiday</td><td>0 / 35 merchants flagged (max score 37.8 vs threshold 55)</td></tr>
+<tr><td>5 Nov network incident</td><td>Detected: E-commerce 09:00–20:59, 88 % rejected, 25 merchants; grouped as one incident</td></tr>
+<tr><td>Submission</td><td>49 flagged merchant-days of 711, 26 episodes, deterministic file</td></tr>
+</table>
+<div class="note"><b>Honest limits.</b> Only 7 labelled episodes exist, so test estimates carry uncertainty (per-fold F1 0.88–1.00); the 70/30 split tests just 3 episodes. Design improvements were validated on y_train (cross-validation); the organisers' hidden labels remain the true final test.</div>
+
+</body>
+</html>
