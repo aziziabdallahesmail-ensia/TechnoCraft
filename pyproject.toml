@@ -26,11 +26,17 @@ packages = ["src/technocraft_backend"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: requires TEST_DATABASE_URL", "e2e: requires the local Docker stack"]
+markers = [
+    "integration: requires TEST_DATABASE_URL",
+    "e2e: requires the local Docker stack",
+    "ml: requires the AI-engine extras in requirements-ml.txt",
+]
 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+# AI engine imported verbatim from satim2 (own style); linted separately
+extend-exclude = ["src/technocraft_backend/ml", "tests/ml", "notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

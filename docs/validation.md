@@ -74,5 +74,8 @@ were preserved. Verification arrival fixtures are confined to a separate E2E
 PostgreSQL database and never appended to the main source or CSV files.
 
 This is a single-broker local deployment with loopback-only published ports.
-Model scoring, anomaly explanation generation, and Beyond Detection features are
-not implemented; anomaly interfaces explicitly report detection as unavailable.
+Anomaly interfaces serve the integrated AI engine's stored results (32 episodes,
+82 flagged merchant-days, 50 flagged test days in `outputs/y_pred_anomalies.csv`).
+Engine metrics and benchmarks are recorded in [docs/models/TEST_METRICS.md](models/TEST_METRICS.md)
+and the notebooks. Beyond Detection extensions ship inside `technocraft_backend.ml`
+but are not exposed by this API.
