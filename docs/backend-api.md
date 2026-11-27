@@ -150,6 +150,7 @@ is undefined. `previous_period` makes the comparison dates explicit.
 | `GET /dashboard/summary` | Current/previous KPIs, previous period, percentage changes |
 | `GET /dashboard/trends` | Zero-filled daily/hourly buckets; `granularity=daily\|hourly` |
 | `GET /dashboard/breakdown` | Grouped KPIs; `group_by=merchant_id\|merchant_category\|payment_channel\|transaction_status`; limit/offset |
+| `GET /reports/dashboard.pdf` | A4 PDF report in the console style (Montserrat, light theme; `Content-Disposition: attachment`). Same filters as the dashboard, but `merchant_id`, `merchant_category`, `payment_channel`, `transaction_status` and `source_split` may be repeated to match any of several values. Contents: scope, KPIs vs previous period, highlights, daily trends, outcomes, channels, categories, merchant top list and rejection watchlist, anomalies by criticality/type and top episodes. Repeat `sections=summary\|trends\|outcomes\|channels\|categories\|merchants\|anomalies` to choose sections (default: all). Every section, anomalies included, uses the resolved period; channel/status filters do not apply to merchant-day anomaly episodes |
 | `GET /merchants` | Merchant directory; literal substring `q`; `sort_by=merchant_id\|transaction_count\|total_amount\|last_transaction_at`; `order=asc\|desc`; limit/offset |
 | `GET /merchants/{merchant_id}` | Merchant summary, previous-period comparison, channel/status breakdowns |
 | `GET /transactions` | Canonical transactions; `sort_by=timestamp\|amount\|merchant_id\|transaction_id`; `order=asc\|desc`; limit/offset |

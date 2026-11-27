@@ -12,6 +12,24 @@ export type AnomalyType =
   | "INTERRUPTION"
   | "ATYPICAL_SURGE"
 export type Criticality = "low" | "medium" | "high" | "critical"
+export type ReportSection =
+  | "summary"
+  | "trends"
+  | "outcomes"
+  | "channels"
+  | "categories"
+  | "merchants"
+  | "anomalies"
+/** Report filters: every non-date filter accepts several values (any of them matches). */
+export interface ReportFilters {
+  start_date: string | null
+  end_date: string | null
+  merchant_id: string[]
+  merchant_category: string[]
+  payment_channel: string[]
+  transaction_status: string[]
+  source_split: SourceSplit[]
+}
 export type FreshnessState = "current" | "stale" | "catching_up" | "empty"
 
 export interface ActivityFilters {

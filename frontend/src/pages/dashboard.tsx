@@ -5,6 +5,7 @@ import * as React from "react"
 import { Link, useNavigate } from "react-router"
 
 import { PageHeader } from "@/components/app-shell"
+import { ExportReportButton } from "@/components/export-report-dialog"
 import { FilterBar } from "@/components/filter-bar"
 import { Heatmap, HeatLegend, TipRow, type HeatScale } from "@/components/heatmap"
 import { KpiCard } from "@/components/kpi"
@@ -208,7 +209,11 @@ export function DashboardPage() {
   const d = query.data
   return (
     <>
-      <PageHeader title="Network overview" description="How the payment network is doing and what needs attention">
+      <PageHeader
+        title="Network overview"
+        description="How the payment network is doing and what needs attention"
+        actions={<ExportReportButton />}
+      >
         <FilterBar context={d?.context} hide={["merchant_id", "payment_channel", "transaction_status", "source_split"]} />
       </PageHeader>
       <StaleBanner query={query} />

@@ -23,7 +23,9 @@ RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen
 CMD ["uv", "run", "--frozen", "--no-dev", "--no-sync", "--extra", "profiling", "technocraft", "profile-worker"]
 
 FROM runtime AS detection
-ENV NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+# torch ships very large modules whose bytecode compilation can exceed uv's default 60 s
+# per-file limit on slower or busy build machines; 0 disables the limit.
+ENV NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 UV_COMPILE_BYTECODE_TIMEOUT=0
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen --no-dev --extra detection
 CMD ["uv", "run", "--frozen", "--no-dev", "--no-sync", "--extra", "detection", "technocraft", "detection-worker"]

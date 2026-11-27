@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from .detection_inputs import completed_day
 from .ml import config as ml_config
+from .schemas import filter_values
 
 
 def first(session, query, **params):
@@ -173,9 +174,9 @@ def list_anomalies(session, version, filters, anomaly_type=None, level=None, lim
         ("anomaly_type", anomaly_type),
         ("criticality", level),
     ):
-        if value:
-            conditions.append(f"payload->>'{key}'=:{key}")
-            params[key] = value
+        if values := filter_values(value):
+            conditions.append(f"payload->>'{key}'=any(:{key})")
+            params[key] = values
     if filters.start_date:
         conditions.append("end_date>=:start")
         params["start"] = filters.start_date

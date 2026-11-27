@@ -245,6 +245,34 @@ def test_anomalies_come_from_the_ai_engine_not_training_labels(monitoring):
     assert get(client, "/model")["submission"]["rows"] == 711
 
 
+def test_dashboard_report_is_a_filtered_pdf_download(monitoring):
+    client, merchants, *_ = monitoring
+    params = {
+        "start_date": "2026-09-01",
+        "end_date": "2026-09-03",
+        "merchant_id": merchants[0],
+        "sections": ["summary", "channels", "anomalies"],
+    }
+    response = client.get("/reports/dashboard.pdf", params=params)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="satim-network-report_2026-09-01_2026-09-03.pdf"'
+    )
+    assert response.content.startswith(b"%PDF")
+    # Filters accept several values; any of them matches.
+    several = client.get(
+        "/reports/dashboard.pdf",
+        params={"merchant_id": merchants[:2], "transaction_status": ["Accepted", "Declined"]},
+    )
+    assert several.status_code == 200, several.text
+    assert several.content.startswith(b"%PDF")
+    # Default period and every section when no parameters are given.
+    assert client.get("/reports/dashboard.pdf").status_code == 200
+    assert client.get("/reports/dashboard.pdf", headers={"Authorization": ""}).status_code == 401
+
+
 @pytest.mark.parametrize(
     "path,params",
     [
@@ -259,6 +287,9 @@ def test_anomalies_come_from_the_ai_engine_not_training_labels(monitoring):
         ("/transactions", {"offset": -1}),
         ("/transactions", {"sort_by": "amount;drop table pipeline.labels"}),
         ("/dashboard/breakdown", {"group_by": "masked_pan"}),
+        ("/reports/dashboard.pdf", {"sections": "card_numbers"}),
+        ("/reports/dashboard.pdf", {"source_split": ["train", "archive"]}),
+        ("/reports/dashboard.pdf", {"start_date": "2025-01-01", "end_date": "2026-09-01"}),
     ],
 )
 def test_invalid_inputs_are_rejected(monitoring, path, params):
