@@ -58,16 +58,20 @@ const SYSTEM_NAV = [
   { to: "/system", label: "Pipeline status", icon: ServerCogIcon },
 ]
 
+// Collapsed rail: 40px buttons with centred 18px icons (rail width set on SidebarProvider).
+const RAIL_BUTTON =
+  "[&_svg]:size-[1.125rem] group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:p-[11px]!"
+
 function NavItems({ items }: { items: typeof NAV }) {
   const link = useScreenLink()
   const { pathname } = useLocation()
   return (
-    <SidebarMenu>
+    <SidebarMenu className="gap-1 group-data-[collapsible=icon]:gap-2">
       {items.map((item) => {
         const active = item.end ? pathname === item.to : pathname.startsWith(item.to)
         return (
           <SidebarMenuItem key={item.to}>
-            <SidebarMenuButton isActive={active} tooltip={item.label} size="lg" className="h-11 text-[0.95rem] font-medium data-active:bg-sidebar-accent data-active:font-semibold data-active:shadow-[inset_3px_0_0_var(--primary)]" render={<NavLink to={link(item.to)} end={item.end} />}>
+            <SidebarMenuButton isActive={active} tooltip={item.label} className={`${RAIL_BUTTON} h-11 text-[0.95rem] font-medium data-active:bg-sidebar-accent data-active:font-semibold data-active:shadow-[inset_3px_0_0_var(--primary)]`} render={<NavLink to={link(item.to)} end={item.end} />}>
               <item.icon />
               <span>{item.label}</span>
             </SidebarMenuButton>
@@ -96,12 +100,12 @@ export function AppShell() {
     rememberView(location.pathname, location.search)
   }, [location.pathname, location.search])
   return (
-    <SidebarProvider>
+    <SidebarProvider style={{ "--sidebar-width-icon": "3.5rem" } as React.CSSProperties}>
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<Link to="/" />}>
+              <SidebarMenuButton size="lg" className="group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:p-1!" render={<Link to="/" />}>
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                   <ActivityIcon className="size-4" />
                 </div>
@@ -128,9 +132,9 @@ export function AppShell() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          <SidebarMenu>
+          <SidebarMenu className="gap-1 group-data-[collapsible=icon]:gap-2">
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Signed-in operator" className="cursor-default">
+              <SidebarMenuButton tooltip="Signed-in operator" className={`${RAIL_BUTTON} cursor-default`}>
                 <ShieldCheckIcon />
                 <span className="truncate">
                   Operator · <span className="text-muted-foreground">{operator?.role ?? "…"}</span>
@@ -138,7 +142,7 @@ export function AppShell() {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Sign out" onClick={() => signOut()}>
+              <SidebarMenuButton tooltip="Sign out" className={RAIL_BUTTON} onClick={() => signOut()}>
                 <LogOutIcon />
                 <span>Sign out</span>
               </SidebarMenuButton>
