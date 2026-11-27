@@ -1,10 +1,14 @@
 import {
   ActivityIcon,
   ArrowLeftRightIcon,
+  CalendarIcon,
+  CpuIcon,
   LayoutDashboardIcon,
+  ListChecksIcon,
   LogOutIcon,
   MoonIcon,
   ServerCogIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
   SirenIcon,
   StoreIcon,
@@ -40,12 +44,18 @@ import { rememberView, useScreenLink } from "@/lib/filters"
 const NAV = [
   { to: "/", label: "Network overview", icon: LayoutDashboardIcon, end: true },
   { to: "/anomalies", label: "Anomalies", icon: SirenIcon },
+  { to: "/triage", label: "Triage queue", icon: ListChecksIcon },
+  { to: "/network", label: "Network incidents", icon: ShieldAlertIcon },
+  { to: "/forecast", label: "Forecast", icon: CalendarIcon },
   { to: "/merchants", label: "Merchants", icon: StoreIcon },
   { to: "/profiling", label: "Merchant profiling", icon: UsersRoundIcon },
   { to: "/transactions", label: "Transactions", icon: ArrowLeftRightIcon },
 ]
 
-const SYSTEM_NAV = [{ to: "/system", label: "Pipeline status", icon: ServerCogIcon }]
+const SYSTEM_NAV = [
+  { to: "/model", label: "Model lab", icon: CpuIcon },
+  { to: "/system", label: "Pipeline status", icon: ServerCogIcon },
+]
 
 function NavItems({ items }: { items: typeof NAV }) {
   const link = useScreenLink()

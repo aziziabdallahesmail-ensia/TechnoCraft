@@ -172,6 +172,12 @@ def run_pipeline(with_forecast: bool = True, verbose: bool = True, *,
         json.dump(systemic, fh, indent=1, default=str)
     with open(config.ARTIFACT_DIR / "cleaning_report.json", "w") as fh:
         json.dump(cleaning, fh, indent=1)
+    try:  # explainability + forecasts for the TechnoCraft API (served without the ML stack)
+        from .export_insights import write_all
+        write_all(res, alpha, out.models.get("if_explainer"), getattr(out, "forecast", None) or None)
+        log("insights exported to artifacts/insights/")
+    except Exception as exc:  # the export must never break a scoring run
+        log(f"insights export skipped: {exc}")
     log("done")
     return out
 

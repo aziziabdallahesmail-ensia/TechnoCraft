@@ -159,6 +159,15 @@ is undefined. `previous_period` makes the comparison dates explicit.
 | `GET /model` | Selected model and held-out reference metrics; `submission: null` in live database mode |
 | `GET /detection/status` | Detection heartbeat, pending work, target/completed cutoff, run UUID and reference review count |
 | `GET /transactions/{source_id}/detection` | Inclusion state and the completed merchant-day result, when evaluated |
+| `GET /model/lab` | Model card bundle: detector importance, benchmark, evaluation, holdout, selection, cleaning report |
+| `GET /insights/status` | When the insights were exported, from what, and which forecasts exist |
+| `GET /anomalies/{id}/xai` | Per day of the episode: exact Shapley values of the 0–100 engine score (they add up to it), decision trace, normal ranges, expected-value breakdown, holiday counterfactual, detector evidence, TreeSHAP of the Isolation Forest when exported with `shap` |
+| `GET /triage` | Incidents (network or merchant) ranked by `priority = 100 × (0.35 impact + 0.25 urgency + 0.20 confidence + 0.10 breadth + 0.10 actionability)`; `as_of=YYYY-MM-DD` replays the queue with data up to that day |
+| `GET /network/incidents` | Network incidents (channel, hour window, rejection rates, member merchants) and merchants flagged per day |
+| `GET /forecast` | `target=n_tx|amt_acc`, optional `merchant_id`: 4-week history, 7-day P10/P50/P90, TreeSHAP drivers, backtest, metrics, look-ahead alerts. HTTP 503 `insight_unavailable` until a full engine run has written `artifacts/insights/forecast_*.json` |
+| `GET /merchants/{id}/brief` | Last 28 days vs previous 28: KPIs, health, rating, episodes with grounded summaries, outlook, follow-up |
+
+All insight endpoints read the stored engine run in `backend/artifacts/` only and never query the database. With live detection (`DETECTION_RESULTS_SOURCE=database`) anomaly ids come from the database; the frontend then passes `merchant_id`, `start` and `end` to `/anomalies/{id}/xai`, which matches the stored run's days by merchant and date.
 
 Summary KPIs are transaction count, total amount, average amount, active merchant
 count, accepted count, declined count, and declined rate. Trends and breakdowns

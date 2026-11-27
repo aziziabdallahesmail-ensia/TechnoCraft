@@ -99,6 +99,26 @@ Additional features:
 - **Card layout:** the overview is a grid of cards. Transaction activity has daily bars, busiest day and active merchants. Value processed has the average, previous period and accepted share. Rejection watch ranks payment channels by rejection rate and filters on click. Below them: the activity trend, transaction outcomes, where activity comes from, and the merchant watchlist.
 - **Motion:** staggered card entrance, numbers that count up, bars and meters that grow, charts that draw in, a soft glow that follows the cursor on cards, a live heartbeat line in the data-freshness badge, and an animated payment network behind the sign-in screen (green pulses are payments, red ones are rejections). All animations turn off automatically when the operating system's "reduce motion" setting is on.
 
+### Operator screens powered by the AI engine
+
+| Screen | What it shows |
+| --- | --- |
+| **Anomalies → detail** | Plain-language explanation, observed vs usual level, plus *How the engine decided*: exact Shapley breakdown of the score, decision trace (which rule fired), normal range of every indicator for that day, expected-level formula, day by day across the episode |
+| **Triage queue** | Anomalies grouped into incidents (network-wide or merchant) and strictly ranked by priority (impact, urgency, confidence, breadth, actionability), with owner and first steps; replayable at any past date |
+| **Network incidents** | Problems shared by many merchants at once (same channel, same hours): rejection rate by hour, impacted merchants, root-cause hypothesis |
+| **Forecast** | Next 7 days per merchant or for the whole network, with an 80 % range, drivers (TreeSHAP) and look-ahead alerts. Produced by a full engine run (see below) |
+| **Merchant → Brief** | Printable one-page health brief: status, KPIs vs previous period, episodes with explanations, outlook, follow-up |
+| **Model lab** | Benchmark of anomaly models, detector importance, recall by type, ablations, threshold sweep, data cleaning, known limits |
+
+These screens read the engine's stored results through read-only endpoints; nothing in the database is changed. Detailed explanations and model-lab data live in `backend/artifacts/insights/`; regenerate them from the stored scores (no PyTorch needed) with:
+
+```bash
+cd backend
+uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.export_insights
+```
+
+A full engine run (command below) also writes the forecasts there.
+
 ### Anomaly screens and the AI engine
 
 The anomaly screens show the results of the integrated **AI engine**: 32 anomaly episodes (82 flagged merchant-days), each with a criticality, an official anomaly type, a 0–1 score and a grounded explanation (observed vs usual level, contributing factors, recommended action). The engine is a statistical evidence engine with a deep-ensemble consensus (AutoEncoder, VAE, Transformer-AE, k-NN, MCD), selected in `backend/notebooks/` (held-out cross-validation F1 0.968 on 7 labelled training episodes). Details: [docs/models/MODEL_REPORT.md](docs/models/MODEL_REPORT.md) and [docs/models/TEST_METRICS.md](docs/models/TEST_METRICS.md).
@@ -206,6 +226,12 @@ without stopping transaction processing.
 | `GET /anomalies`, `/anomalies/{id}`, `/anomalies/{id}/explanation` | AI-engine anomaly episodes and their grounded explanations |
 | `GET /model` | Selected model and held-out reference metrics; no live submission file |
 | `GET /detection/status`, `/transactions/{id}/detection` | Detection freshness and transaction inclusion in merchant-day inference |
+| `GET /model/lab`, `GET /insights/status` | Model card, benchmark, validation, cleaning; what insights are available |
+| `GET /anomalies/{id}/xai` | Engine explainability per day: Shapley breakdown, decision trace, normal ranges |
+| `GET /triage?as_of=` | Ranked incident queue (replayable) |
+| `GET /network/incidents` | Network-wide incidents and simultaneous anomalies per day |
+| `GET /forecast?target=&merchant_id=` | 7-day forecast with 80 % range, drivers, backtest (503 until a full engine run) |
+| `GET /merchants/{id}/brief` | One-page merchant health brief |
 | `GET /pipeline/status`, `GET /features/schema` | Pipeline health, feature schema |
 | `GET /profiling/merchants/{id}` | Live 30-day merchant profile and latest snapshot membership |
 | `GET /profiling/clusters`, `GET /profiling/clusters/{id}?run_id=…` | Group overview/freshness and immutable group drilldown |

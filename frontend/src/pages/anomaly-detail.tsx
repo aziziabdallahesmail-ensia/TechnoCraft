@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { useState } from "react"
 import { addDays, format, parseISO } from "date-fns"
 import {
   ArrowLeftRightIcon,
@@ -26,6 +27,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { EngineExplainability } from "@/components/xai"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -132,6 +134,25 @@ export function AnomalyDetailPage() {
     retry: false,
     refetchInterval: false,
   })
+  const xai = useQuery({
+    queryKey: ["anomaly-xai", anomalyId],
+    queryFn: ({ signal }) =>
+      api.anomalyXai(
+        anomalyId,
+        anomaly.data
+          ? {
+              merchant_id: anomaly.data.merchant_id,
+              start: anomaly.data.period.start_date,
+              end: anomaly.data.period.end_date,
+            }
+          : null,
+        signal
+      ),
+    enabled: anomaly.isSuccess,
+    retry: false,
+    refetchInterval: false,
+  })
+  const [xaiDay, setXaiDay] = useState<string | null>(null)
   const a = anomaly.data
   const e = explanation.data
   // Context window: two weeks either side of the anomalous period.
@@ -376,6 +397,13 @@ export function AnomalyDetailPage() {
                 )}
               </CardContent>
             </Card>
+            {xai.isPending ? (
+              <Skeleton className="h-64 w-full" />
+            ) : xai.isError ? (
+              <ErrorState compact error={xai.error} onRetry={() => xai.refetch()} />
+            ) : (
+              xai.data && <EngineExplainability data={xai.data} day={xaiDay ?? xai.data.peak_date} onDayChange={setXaiDay} />
+            )}
           </>
         )
       )}

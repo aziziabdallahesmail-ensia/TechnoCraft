@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
-import { ArrowLeftRightIcon, BanknoteIcon, CalculatorIcon, ChevronRightIcon, PercentIcon, XCircleIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BanknoteIcon, CalculatorIcon, CalendarIcon, ChevronRightIcon, DownloadIcon, PercentIcon, XCircleIcon } from "lucide-react"
 import * as React from "react"
 import { Link, useParams } from "react-router"
 
@@ -85,10 +85,20 @@ export function MerchantDetailPage() {
             : "Merchant activity"
         }
         actions={
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link to={link("/transactions", { merchant_id: merchantId })} />}>
-            <ArrowLeftRightIcon data-icon="inline-start" />
-            All transactions
-          </Button>
+          <>
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link to={link("/transactions", { merchant_id: merchantId })} />}>
+              <ArrowLeftRightIcon data-icon="inline-start" />
+              All transactions
+            </Button>
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link to={`/forecast?merchant=${encodeURIComponent(merchantId)}`} />}>
+              <CalendarIcon data-icon="inline-start" />
+              Forecast
+            </Button>
+            <Button size="sm" nativeButton={false} render={<Link to={link(`/merchants/${encodeURIComponent(merchantId)}/brief`, { merchant_id: null })} />}>
+              <DownloadIcon data-icon="inline-start" />
+              Brief
+            </Button>
+          </>
         }
       >
         <FilterBar context={s?.context} hide={["merchant_id"]} />

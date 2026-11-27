@@ -272,3 +272,265 @@ export interface PipelineStatus {
   unprocessed_source_transactions: number
   backfill_state: "caught_up" | "catching_up"
 }
+
+// ---------------------------------------------------------------------------
+// AI-engine insights (read-only; served from the engine's stored results)
+
+export interface ShapleyContribution {
+  detector: string
+  label: string
+  evidence: number
+  contribution: number
+}
+
+export interface NormalRange {
+  indicator: string
+  observed: number
+  expected: number
+  normal_from: number | null
+  normal_to: number | null
+  inside: boolean
+  rule: string
+}
+
+export interface DecisionStep {
+  rule: string
+  text: string
+}
+
+export interface IsolationForestFeature {
+  feature: string
+  label: string
+  value: number
+  push_to_atypical: number
+}
+
+export interface DayXai {
+  why: string
+  shapley: { base: number; score: number; contributions: ShapleyContribution[]; additivity_error: number }
+  normal_ranges: NormalRange[]
+  ranges_note: string
+  expected_breakdown: {
+    mode: string
+    reference?: string
+    transactions?: { level: number; weekday_factor: number; holiday_factor: number; expected: number; formula: string }
+    value?: { level: number; expected: number; formula: string }
+    rejection_rate?: { expected: number; formula: string }
+    [key: string]: unknown
+  }
+  decision_trace: DecisionStep[]
+  isolation_forest: { base_path_length: number; path_length: number; evidence: number; features: IsolationForestFeature[] } | null
+  holiday_counterfactual: { expected_without: number; score_without: number; score_with: number; text: string } | null
+  evidence: Record<string, number>
+}
+
+export interface AnomalyXaiDay {
+  date: string
+  engine_score: number
+  engine_signal: string
+  official_type: AnomalyType
+  criticality: Criticality
+  flag_reason: string | null
+  xai: DayXai | null
+}
+
+export interface AnomalyXai {
+  anomaly_id: string
+  merchant_id: string
+  peak_date: string
+  thresholds: { open: number; extend: number; hybrid: number; cold_start_extra: number; open_evidence: number } | null
+  shap_available: boolean
+  days: AnomalyXaiDay[]
+}
+
+export type IncidentStatus = "Ongoing" | "Recovering" | "Resolved"
+
+export interface TriageIncident {
+  rank: number
+  incident_id: string
+  scope: "Network" | "Merchant"
+  signal: string
+  official_type: AnomalyType
+  title: string
+  merchants: string[]
+  n_merchants: number
+  start: string
+  end: string
+  days: number
+  status: IncidentStatus
+  days_since_end: number
+  peak_score: number
+  mean_evidence: number
+  impact_dzd: number
+  owner: string
+  channel: string | null
+  window: string | null
+  root_cause: string | null
+  first_steps: string[]
+  anomaly_ids: string[]
+  systemic: boolean
+  category?: string
+  priority_score: number
+  priority_components: Record<"impact" | "urgency" | "confidence" | "breadth" | "actionability", number>
+}
+
+export interface TriageQueue {
+  as_of: string
+  first_date: string
+  last_date: string
+  weights: Record<string, number>
+  formula: string
+  status_counts: Partial<Record<IncidentStatus, number>>
+  incidents: TriageIncident[]
+}
+
+export interface NetworkIncident {
+  incident_id: string
+  kind: string
+  date: string
+  channel: string
+  category: string | null
+  hour_start: number
+  hour_end: number
+  network_evidence: number
+  scan_llr: number
+  tx_in_window: number
+  declined_in_window: number
+  rate_in_window: number
+  rate_outside_window: number
+  baseline_rate: number
+  merchants_impacted: number
+  merchants_with_traffic: number
+  members: { merchant_id: string; tx_in_window: number; declined_in_window: number; member_evidence: number; impacted: boolean }[]
+  root_cause_hypothesis?: string
+  hourly?: { declined: number[]; total: number[] }
+  flagged_merchants: string[]
+  anomaly_ids: string[]
+}
+
+export interface NetworkIncidents {
+  incidents: NetworkIncident[]
+  simultaneous: { date: string; merchants: number }[]
+  holidays: Record<string, string>
+  merchants_total: number
+}
+
+export interface BriefPeriod {
+  transactions: number
+  accepted: number
+  value: number
+  avg_ticket: number | null
+  rejection_rate: number | null
+  days: number
+}
+
+export interface MerchantBrief {
+  merchant_id: string
+  category: string
+  start: string
+  end: string
+  rating: "Stable" | "Under watch" | "Action needed"
+  health: number | null
+  health_start: number | null
+  current: BriefPeriod
+  previous: BriefPeriod | null
+  delta: Record<"transactions" | "accepted" | "value" | "avg_ticket" | "rejection_rate", number | null>
+  episodes: {
+    anomaly_id: string
+    start: string
+    end: string
+    days: number
+    official_type: AnomalyType
+    engine_signal: string
+    criticality: Criticality
+    score: number
+    impact_dzd: number
+    summary: string | null
+    network_incident: string | null
+  }[]
+  outlook: { start: string; end: string; p10: number; p50: number; p90: number; alerts: { date: string; alert: string }[] } | null
+  follow_up: string[]
+  daily: { date: string; transactions: number; expected: number | null; health: number | null; flagged: number }[]
+}
+
+export type ForecastTarget = "n_tx" | "amt_acc"
+
+export interface ForecastDriver {
+  feature: string
+  label: string
+  value: number | string | null
+  phi: number
+  effect_pct: number
+}
+
+export interface ForecastData {
+  target: ForecastTarget
+  target_label: string
+  merchant_id: string | null
+  origin: string | null
+  members: string[] | null
+  metrics: Record<string, unknown> | null
+  importance: { feature: string; label: string; mean_abs: number }[] | null
+  history: { date: string; actual: number | null; flagged: number }[]
+  forecast: { date: string; p10: number; p50: number; p90: number; alert?: string | null; level?: number | null; drivers?: ForecastDriver[] | null }[]
+  backtest: { origin: string; date: string; p10?: number; p50: number; p90?: number; actual: number; merchant_id?: string }[]
+  alerts: { merchant_id: string; date: string; alert: string; p50: number | null; level: number | null }[]
+}
+
+export interface ModelCard {
+  selected_model: string
+  selected_by: string | null
+  consensus_members: string[]
+  held_out_test_metrics: Record<string, number>
+  forecast_members: string[]
+  flagged_days: number
+  episodes: number
+  submission: { file: string; rows: number; flagged: number; sha256: string } | null
+}
+
+export interface InsightsStatus {
+  built_at: string | null
+  source: string | null
+  shap_available: boolean
+  forecast_targets: string[]
+  xai_available: boolean
+  forecast: { available: boolean; targets: string[]; built_at: string | null }
+}
+
+export interface ModelLab {
+  lab: {
+    detector_importance: { detector: string; label: string; mean_contribution: number; days_involved: number }[]
+    iforest_importance: { feature: string; label: string; mean_abs: number }[] | null
+    shap_available: boolean
+    dispersion_alpha: number
+    thresholds: { open: number; extend: number; hybrid: number; cold_start_extra: number; open_evidence: number }
+    signals: Record<string, { label: string; family: string; owner: string }>
+    holidays: Record<string, string>
+    merchant_days: number
+    flagged_days: number
+    first_date: string
+    last_date: string
+  } | null
+  evaluation: {
+    chosen_model: string
+    deep_weight: number
+    open_threshold: number
+    hybrid_threshold: number
+    train_metrics: Record<string, number>
+    pr_curve: { threshold: number; precision: number; recall: number }[]
+    recall_by_type: Record<string, { days: number; detected: number; recall: number; median_score: number }>
+    threshold_sweep: Record<string, number>[]
+    test_traps: Record<string, number | string | string[]>
+    alternatives: Record<string, { description: string; train: Record<string, number> }>
+    ablations: Record<string, { description?: string; train: Record<string, number> }>
+    blind_spots: string[]
+  } | null
+  holdout: { protocol: string; algorithms: Record<string, string>; [key: string]: unknown } | null
+  selection: {
+    anomaly?: { selected: string; selected_by: string; benchmark_test_oof?: Record<string, { train_f1: number; test_f1: number; pr_auc: number }>; [key: string]: unknown }
+    forecast?: { members: string[]; selected_by: string; rule: string; generalisation?: Record<string, Record<string, number | null>>; attribution?: string }
+  } | null
+  cleaning: { source: string; rows_raw: number; rows_clean: number; steps: { step: string; rows_affected: number; action: string; why: string }[] }[] | null
+  insights: InsightsStatus
+  card: ModelCard
+}
