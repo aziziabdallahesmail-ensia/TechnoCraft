@@ -14,7 +14,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import { useApi } from "@/lib/auth"
-import { useFilterLink } from "@/lib/filters"
+import { useFilterLink, useScreenLink } from "@/lib/filters"
 import { fmtAmount, fmtChange, fmtDate, humanize, toNumber } from "@/lib/format"
 
 /** Which trend measure best illustrates an indicator name returned by the explainer. */
@@ -58,6 +58,7 @@ export function AnomalyDetailPage() {
   const { anomalyId = "" } = useParams()
   const api = useApi()
   const link = useFilterLink()
+  const screen = useScreenLink()
   const anomaly = useQuery({
     queryKey: ["anomaly", anomalyId],
     queryFn: ({ signal }) => api.anomaly(anomalyId, signal),
@@ -92,7 +93,7 @@ export function AnomalyDetailPage() {
     <Breadcrumb>
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink render={<Link to={link("/anomalies")} />}>Anomalies</BreadcrumbLink>
+          <BreadcrumbLink render={<Link to={screen("/anomalies")} />}>Anomalies</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>
@@ -130,7 +131,7 @@ export function AnomalyDetailPage() {
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button variant="outline" size="sm" nativeButton={false} render={<Link to={link("/anomalies")} />}>
+              <Button variant="outline" size="sm" nativeButton={false} render={<Link to={screen("/anomalies")} />}>
                 Back to anomalies
               </Button>
             </EmptyContent>

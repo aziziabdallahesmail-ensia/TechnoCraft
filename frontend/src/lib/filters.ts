@@ -1,9 +1,10 @@
-// Global filters live in the URL query string, so they survive navigation,
-// page reloads, bookmarks and shared links. Every in-app link built with
-// `useFilterLink` carries the current filters to the next screen.
+// Filters live in the URL query string, so they survive reloads, bookmarks and
+// shared links. Each screen keeps its own filters: sidebar/breadcrumb links
+// (`useScreenLink`) reopen a screen as it was left, while drill-down links
+// (`useFilterLink`, e.g. clicking a merchant or a bar) carry the current context.
 
 import * as React from "react"
-import { useSearchParams } from "react-router"
+import { useLocation, useSearchParams } from "react-router"
 
 import type { ActivityFilters, SourceSplit } from "@/lib/types"
 
@@ -95,6 +96,35 @@ export function useFilterLink() {
       return `${pathname}${filterSearch(filters)}`
     },
     [searchParams]
+  )
+}
+
+// Each screen remembers its own filters (for this browser tab). Sidebar and
+// breadcrumb navigation restore them; drill-down links (useFilterLink) instead
+// carry the current context to the next screen on purpose.
+const VIEW_KEY = "satim.view:"
+
+export function rememberView(pathname: string, search: string) {
+  try {
+    sessionStorage.setItem(VIEW_KEY + pathname, search)
+  } catch {
+    // storage unavailable: screens simply open without remembered filters
+  }
+}
+
+/** Link to a screen with that screen's own last filters (not the current screen's). */
+export function useScreenLink() {
+  const location = useLocation()
+  return React.useCallback(
+    (pathname: string) => {
+      if (pathname === location.pathname) return pathname + location.search
+      try {
+        return pathname + (sessionStorage.getItem(VIEW_KEY + pathname) ?? "")
+      } catch {
+        return pathname
+      }
+    },
+    [location.pathname, location.search]
   )
 }
 
