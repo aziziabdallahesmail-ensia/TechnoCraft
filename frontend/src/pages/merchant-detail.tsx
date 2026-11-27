@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApi } from "@/lib/auth"
-import { useFilterLink, useFilters } from "@/lib/filters"
+import { useFilterLink, useFilters, useScreenLink } from "@/lib/filters"
 import { displayKey, fmtAmount, fmtBigAmount, fmtDate, fmtDateTime, fmtInt, fmtPercent, toNumber } from "@/lib/format"
 import { TrendCard } from "@/pages/dashboard"
 
@@ -29,6 +29,7 @@ export function MerchantDetailPage() {
   const api = useApi()
   const { filters } = useFilters()
   const link = useFilterLink()
+  const screen = useScreenLink()
   const [selected, setSelected] = React.useState<number | null>(null)
   const scoped = { ...filters, merchant_id: merchantId }
 
@@ -55,11 +56,11 @@ export function MerchantDetailPage() {
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>
-            <BreadcrumbLink render={<Link to={link("/")} />}>Overview</BreadcrumbLink>
+            <BreadcrumbLink render={<Link to={screen("/")} />}>Overview</BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink render={<Link to={link("/merchants", { merchant_id: null })} />}>Merchants</BreadcrumbLink>
+            <BreadcrumbLink render={<Link to={screen("/merchants")} />}>Merchants</BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

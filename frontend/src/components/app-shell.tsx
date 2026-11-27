@@ -15,7 +15,7 @@ import {
   UsersRoundIcon,
   SunIcon,
 } from "lucide-react"
-import type * as React from "react"
+import * as React from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { FreshnessIndicator, RefreshControls } from "@/components/freshness"
@@ -39,7 +39,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { useAuth } from "@/lib/auth"
-import { useFilterLink } from "@/lib/filters"
+import { rememberView, useScreenLink } from "@/lib/filters"
 
 const NAV = [
   { to: "/", label: "Network overview", icon: LayoutDashboardIcon, end: true },
@@ -58,7 +58,7 @@ const SYSTEM_NAV = [
 ]
 
 function NavItems({ items }: { items: typeof NAV }) {
-  const link = useFilterLink()
+  const link = useScreenLink()
   const { pathname } = useLocation()
   return (
     <SidebarMenu>
@@ -90,6 +90,10 @@ function ThemeToggle() {
 
 export function AppShell() {
   const { signOut, operator } = useAuth()
+  const location = useLocation()
+  React.useEffect(() => {
+    rememberView(location.pathname, location.search)
+  }, [location.pathname, location.search])
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
