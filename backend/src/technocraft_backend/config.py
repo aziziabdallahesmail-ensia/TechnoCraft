@@ -29,6 +29,10 @@ class Settings:
     detection_interval_seconds: int = 60
     detection_grace_seconds: int = 300
     detection_results_source: str = "database"
+    assistant_enabled: bool = False
+    assistant_database_url: str = ""
+    google_api_key: str = ""
+    assistant_model: str = "gemini-4-hydrogen"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -78,6 +82,10 @@ class Settings:
             detection_interval_seconds=detection_interval,
             detection_grace_seconds=detection_grace,
             detection_results_source=results_source,
+            assistant_enabled=os.environ.get("ASSISTANT_ENABLED", "false").lower() == "true",
+            assistant_database_url=os.environ.get("ASSISTANT_DATABASE_URL", ""),
+            google_api_key=os.environ.get("GOOGLE_API_KEY", ""),
+            assistant_model=os.environ.get("ASSISTANT_MODEL", "gemini-4-hydrogen"),
             cors_origins=tuple(
                 origin.strip()
                 for origin in os.environ.get("CORS_ORIGINS", "").split(",")

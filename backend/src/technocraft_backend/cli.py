@@ -54,6 +54,9 @@ def initialize(settings: Settings, directory: Path = DATA_DIR):
     store = Store(settings.setup_database_url).open()
     try:
         store.bootstrap()
+        from .assistant_db import provision_reader
+
+        provision_reader(store, settings)
         with store.connection() as conn:
             publication(conn, settings)
             count = conn.execute(
@@ -172,6 +175,9 @@ def main():
                 from .connector import publication
 
                 store.bootstrap()
+                from .assistant_db import provision_reader
+
+                provision_reader(store, settings)
                 with store.connection() as conn:
                     publication(conn, settings)
                 print("Database setup complete")

@@ -1,5 +1,8 @@
 # SATIM Payment Anomaly Intelligence Platform
 
+Optional [Ask the dashboard](docs/assistant.md): read-only PostgreSQL Q&A using
+LangChain and Gemini, with session-only conversations, evidence and honest refusals.
+
 A full-stack platform for monitoring merchants' electronic payment activity:
 
 - **`frontend/`**: operator web console (React + Vite + shadcn/ui), served by nginx.

@@ -4,11 +4,15 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from .analytics import AnalyticsDatabase
+from .assistant import AssistantService
+from .assistant_routes import assistant_router
 from .auth import authentication
 from .config import Settings
 from .db import Store
@@ -18,7 +22,12 @@ from .routes import monitoring_router
 
 
 def create_app(
-    settings: Settings | None = None, *, store=None, features=None, analytics_db=None
+    settings: Settings | None = None,
+    *,
+    store=None,
+    features=None,
+    analytics_db=None,
+    assistant_service=None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     own_store = store is None
@@ -29,14 +38,17 @@ def create_app(
     own_analytics = analytics_db is None
     analytics_database = analytics_db or AnalyticsDatabase(dsn)
     feature_client = features
+    assistant = assistant_service or AssistantService(settings)
 
     @asynccontextmanager
     async def lifespan(app):
         if own_store:
             database.open()
         try:
+            await assistant.open()
             yield
         finally:
+            await assistant.close()
             if own_analytics:
                 analytics_database.close()
             if own_store:
@@ -57,17 +69,28 @@ def create_app(
     authenticate = authentication(settings)
     app.include_router(monitoring_router(settings, analytics_database, authenticate))
     app.include_router(profiling_router(settings, analytics_database, authenticate))
+    app.include_router(assistant_router(assistant, authenticate))
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
-            allow_methods=["GET"],
+            allow_methods=["GET", "POST"],
             allow_headers=["Authorization", "Content-Type"],
         )
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request, exc):
         return JSONResponse(status_code=503, content={"detail": "Monitoring data unavailable"})
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        if request.url.path.startswith("/assistant/"):
+            return JSONResponse(
+                status_code=422,
+                content={"detail": "Invalid assistant request or context size"},
+                headers={"Cache-Control": "no-store"},
+            )
+        return await request_validation_exception_handler(request, exc)
 
     @app.exception_handler(Exception)
     async def unexpected_error(request, exc):

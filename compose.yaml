@@ -97,6 +97,9 @@ services:
 
   initialize:
     <<: *backend
+    environment:
+      <<: *backend-env
+      ASSISTANT_DATABASE_URL: ${DOCKER_ASSISTANT_DATABASE_URL:-}
     command: [uv, run, --frozen, --no-dev, --no-sync, technocraft, initialize]
     depends_on:
       postgres: {condition: service_healthy}
@@ -105,6 +108,12 @@ services:
 
   backend:
     <<: *backend
+    environment:
+      <<: *backend-env
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_DATABASE_URL: ${DOCKER_ASSISTANT_DATABASE_URL:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-gemini-4-hydrogen}
     command: [uv, run, --frozen, --no-dev, --no-sync, technocraft, serve, --host, 0.0.0.0]
     depends_on:
       initialize: {condition: service_completed_successfully}

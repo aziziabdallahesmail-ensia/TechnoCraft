@@ -47,6 +47,7 @@ class Store:
     def bootstrap(self):
         with self.connection() as conn:
             conn.execute((ROOT / "db/bootstrap.sql").read_text(), prepare=False)
+            conn.execute((ROOT / "db/assistant.sql").read_text(), prepare=False)
 
     def training_rows(self):
         with self.connection() as conn:

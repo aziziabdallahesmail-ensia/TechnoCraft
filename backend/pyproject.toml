@@ -8,8 +8,11 @@ dependencies = [
     "fastapi==0.165.0",
     "feast[postgres]==0.68.0",
     "httpx==0.29.0",
+    "langchain==1.5.2",
+    "langchain-google-genai==4.5.3",
     "psycopg[binary,pool]==3.3.9",
     "pydantic==2.14.4",
+    "sqlglot==30.35.0",
     "sqlmodel==0.0.50",
     "uvicorn==0.54.0",
 ]

@@ -31,7 +31,8 @@ def store(artifact):
         pytest.fail("Integration tests require a database named technocraft_test*")
     with psycopg.connect(dsn, autocommit=True) as conn:
         conn.execute(
-            "drop schema if exists pipeline,feast_offline,feast_online,feast_registry cascade"
+            "drop schema if exists assistant,pipeline,feast_offline,"
+            "feast_online,feast_registry cascade"
         )
         conn.execute(
             "drop table if exists public.training_transactions,public.training_labels cascade"
