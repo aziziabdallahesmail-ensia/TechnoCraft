@@ -13,7 +13,9 @@ Explanations are rendered by the engine's own grounded explanation code.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 from dataclasses import dataclass
 from datetime import date
@@ -76,10 +78,27 @@ def load() -> EngineResults:
     return _load(str(artifact_dir()), str(output_dir()), scores.stat().st_mtime_ns)
 
 
+def read_scores(path: Path) -> pd.DataFrame:
+    """Read the engine's scores, tolerating column-aligned copies of the CSV.
+
+    Editors (e.g. CSV "align columns" commands) pad every field with spaces; the
+    values are unchanged, so fields are trimmed before parsing.
+    """
+    text = path.read_text(encoding="utf-8")
+    header = text.split("\n", 1)[0]
+    if " ," in header or ", " in header:
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        for row in csv.reader(io.StringIO(text)):
+            writer.writerow(field.strip() for field in row)
+        text = out.getvalue()
+    return pd.read_csv(io.StringIO(text), dtype={"merchant_id": str, "date_str": str})
+
+
 @lru_cache(maxsize=2)
 def _load(artifacts: str, outputs: str, _mtime: int) -> EngineResults:
     root = Path(artifacts)
-    scores = pd.read_csv(root / SCORES_FILE, dtype={"merchant_id": str, "date_str": str})
+    scores = read_scores(root / SCORES_FILE)
     days = scores[scores["is_anomaly"] == 1].copy()
     days["date_str"] = days["date_str"].astype(str)
 
