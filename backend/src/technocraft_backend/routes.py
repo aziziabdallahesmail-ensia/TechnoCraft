@@ -1,11 +1,12 @@
 """Operator-facing monitoring routes. Anomaly routes serve the AI engine's stored results."""
 
-from typing import Annotated, Literal
+from datetime import date
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import Field
 
-from . import anomaly_results, detection_results
+from . import anomaly_results, detection_results, insights
 from .analytics import Analytics
 from .schemas import (
     ActivityFilters,
@@ -234,5 +235,59 @@ def monitoring_router(settings, database, authenticate):
             return anomaly_results.model_card()
         except anomaly_results.ResultsUnavailable:
             raise unavailable() from None
+
+    # ---- operator insights from the AI engine's stored results (read-only, no database)
+    def insight_unavailable(message: str):
+        return HTTPException(503, {"code": "insight_unavailable", "message": message})
+
+    def served(fn, *args):
+        try:
+            return fn(*args)
+        except anomaly_results.ResultsUnavailable:
+            raise unavailable() from None
+        except insights.InsightUnavailable as exc:
+            raise insight_unavailable(str(exc)) from None
+
+    @router.get("/insights/status", response_model=dict[str, Any])
+    def insights_status():
+        return insights.meta() | {"forecast": insights.forecast_status()}
+
+    @router.get("/anomalies/{anomaly_id}/xai", response_model=dict[str, Any])
+    def anomaly_xai(
+        anomaly_id: Annotated[str, Path(min_length=1, max_length=200)],
+        merchant_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        start: Annotated[date | None, Query()] = None,
+        end: Annotated[date | None, Query()] = None,
+    ):
+        found = served(insights.anomaly_xai, anomaly_id, merchant_id, start, end)
+        if found is None:
+            raise HTTPException(404, "Anomaly not found")
+        return found
+
+    @router.get("/triage", response_model=dict[str, Any])
+    def triage(as_of: Annotated[date | None, Query()] = None):
+        return served(insights.triage, as_of)
+
+    @router.get("/network/incidents", response_model=dict[str, Any])
+    def network_incidents():
+        return served(insights.network)
+
+    @router.get("/merchants/{merchant_id}/brief", response_model=dict[str, Any])
+    def merchant_brief(merchant_id: Annotated[str, Path(min_length=1, max_length=200)]):
+        found = served(insights.brief, merchant_id)
+        if found is None:
+            raise HTTPException(404, "Merchant not found")
+        return found
+
+    @router.get("/forecast", response_model=dict[str, Any])
+    def forecast(
+        target: Annotated[Literal["n_tx", "amt_acc"], Query()] = "n_tx",
+        merchant_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    ):
+        return served(insights.forecast, target, merchant_id)
+
+    @router.get("/model/lab", response_model=dict[str, Any])
+    def model_lab():
+        return served(insights.model_lab)
 
     return router

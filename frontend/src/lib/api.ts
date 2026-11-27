@@ -7,6 +7,7 @@ import type {
   AnomalyExplanation,
   Anomaly,
   AnomalyList,
+  AnomalyXai,
   Breakdown,
   Context,
   Dimension,
@@ -14,9 +15,15 @@ import type {
   TransactionDetection,
   FeatureSchema,
   FilterOptions,
+  ForecastData,
+  ForecastTarget,
   Granularity,
+  InsightsStatus,
+  MerchantBrief,
   MerchantDetail,
   MerchantList,
+  ModelLab,
+  NetworkIncidents,
   Operator,
   PipelineStatus,
   Summary,
@@ -24,6 +31,7 @@ import type {
   TransactionFeatures,
   TransactionList,
   Trends,
+  TriageQueue,
 } from "@/lib/types"
 import type {
   ClusterDetail,
@@ -252,6 +260,23 @@ export function createApi(token: string | null) {
         undefined,
         signal
       ),
+    anomalyXai: (id: string, near: { merchant_id: string; start: string | null; end: string | null } | null, signal?: AbortSignal) =>
+      get<AnomalyXai>(`/anomalies/${encodeURIComponent(id)}/xai`, near ?? undefined, signal),
+    insightsStatus: (signal?: AbortSignal) =>
+      get<InsightsStatus>("/insights/status", undefined, signal),
+    triage: (asOf: string | null, signal?: AbortSignal) =>
+      get<TriageQueue>("/triage", asOf ? { as_of: asOf } : undefined, signal),
+    networkIncidents: (signal?: AbortSignal) =>
+      get<NetworkIncidents>("/network/incidents", undefined, signal),
+    merchantBrief: (id: string, signal?: AbortSignal) =>
+      get<MerchantBrief>(`/merchants/${encodeURIComponent(id)}/brief`, undefined, signal),
+    forecast: (target: ForecastTarget, merchantId: string | null, signal?: AbortSignal) =>
+      get<ForecastData>(
+        "/forecast",
+        { target, ...(merchantId ? { merchant_id: merchantId } : {}) },
+        signal
+      ),
+    modelLab: (signal?: AbortSignal) => get<ModelLab>("/model/lab", undefined, signal),
     pipelineStatus: (signal?: AbortSignal) =>
       get<PipelineStatus>("/pipeline/status", undefined, signal),
     featureSchema: (signal?: AbortSignal) =>
