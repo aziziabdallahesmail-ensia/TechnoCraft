@@ -64,7 +64,11 @@ def monitoring(store, artifact, training_rows):
     second = replace(artifact, version="v2")
     store.save_artifact(second)
     Pipeline(store, second, features).process([message(first)])
-    settings = Settings(database_url=store.pool.conninfo, api_token="private-monitoring-test-token")
+    settings = Settings(
+        database_url=store.pool.conninfo,
+        api_token="private-monitoring-test-token",
+        detection_results_source="artifacts",
+    )
     app = create_app(settings, store=store, features=features)
     with TestClient(app) as client:
         client.headers["Authorization"] = f"Bearer {settings.api_token}"

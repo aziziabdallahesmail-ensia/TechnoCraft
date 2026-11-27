@@ -26,6 +26,9 @@ class Settings:
     api_database_url: str = ""
     cors_origins: tuple[str, ...] = ()
     profiling_interval_seconds: int = 300
+    detection_interval_seconds: int = 60
+    detection_grace_seconds: int = 300
+    detection_results_source: str = "database"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -47,6 +50,16 @@ class Settings:
             raise UserError("PROFILING_INTERVAL_SECONDS must be an integer") from exc
         if not 30 <= profiling_interval <= 3600:
             raise UserError("PROFILING_INTERVAL_SECONDS must be between 30 and 3600")
+        try:
+            detection_interval = int(os.environ.get("DETECTION_INTERVAL_SECONDS", "60"))
+            detection_grace = int(os.environ.get("DETECTION_GRACE_SECONDS", "300"))
+        except ValueError as exc:
+            raise UserError("Detection intervals must be integers") from exc
+        if not 10 <= detection_interval <= 3600 or not 0 <= detection_grace <= 3600:
+            raise UserError("Invalid detection interval or midnight grace")
+        results_source = os.environ.get("DETECTION_RESULTS_SOURCE", "database")
+        if results_source not in ("database", "artifacts"):
+            raise UserError("DETECTION_RESULTS_SOURCE must be database or artifacts")
         return cls(
             database_url=database_url,
             api_token=api_token,
@@ -62,6 +75,9 @@ class Settings:
             setup_database_url=os.environ.get("SETUP_DATABASE_URL", "") or database_url,
             api_database_url=os.environ.get("API_DATABASE_URL", "") or database_url,
             profiling_interval_seconds=profiling_interval,
+            detection_interval_seconds=detection_interval,
+            detection_grace_seconds=detection_grace,
+            detection_results_source=results_source,
             cors_origins=tuple(
                 origin.strip()
                 for origin in os.environ.get("CORS_ORIGINS", "").split(",")

@@ -184,6 +184,8 @@ class Anomaly(Schema):
     days: int | None = None
     merchant_category: str | None = None
     source_split: Literal["train", "test", "live"] | None = None
+    run_id: str | None = None
+    cutoff: date | None = None
 
 
 class AnomalyExplanation(Schema):
@@ -231,3 +233,45 @@ class Operator(Schema):
     subject: str
     authentication: Literal["backend_token"]
     role: Literal["operator", "admin"]
+
+
+class DetectionStatus(Schema):
+    mode: Literal["database", "artifacts"]
+    state: str
+    worker_state: str | None
+    heartbeat_at: datetime | None
+    error_code: str | None
+    pending: bool
+    target_cutoff: date
+    completed_through: date | None
+    run_id: str | None
+    completed_at: datetime | None
+    training_cutoff: date | None
+    reference_checksum: str | None
+    reference_update_required: int
+    unit: Literal["merchant_day"]
+    timezone: Literal["Africa/Algiers"]
+
+
+class MerchantDayDetection(Schema):
+    score: float
+    is_anomaly: bool
+    episode_id: str | None
+    signal: str | None
+
+
+class TransactionDetection(Schema):
+    transaction_id: int
+    state: Literal[
+        "pending",
+        "awaiting_day_close",
+        "evaluated",
+        "excluded_model_input",
+        "reference_update_required",
+        "evaluation_only",
+    ]
+    unit: Literal["merchant_day"]
+    merchant_id: str | None
+    day: date | None
+    run_id: str | None
+    result: MerchantDayDetection | None

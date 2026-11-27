@@ -23,7 +23,7 @@ def _longest_zero_run(hours: np.ndarray) -> int:
     return best
 
 
-def daily_table(tx: pd.DataFrame) -> pd.DataFrame:
+def daily_table(tx: pd.DataFrame, *, end_date=None) -> pd.DataFrame:
     tx = tx.copy()
     tx["is_acc"] = tx.transaction_status.eq("Accepted")
     tx["is_dec"] = tx.transaction_status.eq("Declined")
@@ -67,7 +67,9 @@ def daily_table(tx: pd.DataFrame) -> pd.DataFrame:
     d = d.join(ch).join(chd)
 
     # complete grid: from merchant onboarding to the global last date
-    last = tx.date.max()
+    last = tx.date.max() if end_date is None else pd.Timestamp(end_date).normalize()
+    if last < tx.date.max():
+        raise ValueError("Calendar end precedes an input transaction")
     first = tx.groupby("merchant_id").date.min()
     cat = tx.groupby("merchant_id").merchant_category.agg(lambda s: s.mode().iat[0])
     split_bounds = tx.groupby("split").date.agg(["min", "max"])

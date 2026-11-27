@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import Field
 
-from . import anomaly_results
+from . import anomaly_results, detection_results
 from .analytics import Analytics
 from .schemas import (
     ActivityFilters,
@@ -16,6 +16,7 @@ from .schemas import (
     Breakdown,
     Context,
     Criticality,
+    DetectionStatus,
     Dimension,
     FilterOptions,
     Granularity,
@@ -25,6 +26,7 @@ from .schemas import (
     Operator,
     Summary,
     TransactionDetail,
+    TransactionDetection,
     TransactionList,
     Trends,
 )
@@ -136,13 +138,42 @@ def monitoring_router(settings, database, authenticate):
     def transaction(transaction_id: Annotated[int, Path(gt=0)], db: service):
         return db.transaction_detail(transaction_id)
 
+    @router.get("/detection/status", response_model=DetectionStatus)
+    def detection_status(db: service):
+        return detection_results.status(db.session, settings)
+
+    @router.get("/transactions/{transaction_id}/detection", response_model=TransactionDetection)
+    def transaction_detection(transaction_id: Annotated[int, Path(gt=0)], db: service):
+        return detection_results.transaction(db.session, settings, transaction_id)
+
     def unavailable():
         return HTTPException(
             503, {"code": "detection_unavailable", "message": "Detection unavailable"}
         )
 
     @router.get("/anomalies", response_model=AnomalyList)
-    def anomalies(query: Annotated[AnomalyQuery, Query()]):
+    def anomalies(query: Annotated[AnomalyQuery, Query()], db: service):
+        if settings.detection_results_source == "database":
+            result = detection_results.list_anomalies(
+                db.session,
+                settings.version,
+                filters_from(query),
+                query.anomaly_type,
+                query.criticality,
+                query.limit,
+                query.offset,
+            )
+            if result is None:
+                return AnomalyList(limit=query.limit, offset=query.offset)
+            total, items = result
+            return AnomalyList(
+                availability="available",
+                message="Merchant-day anomaly episodes",
+                total=total,
+                items=items,
+                limit=query.limit,
+                offset=query.offset,
+            )
         # Results come from the AI engine's artifacts, never from training labels.
         try:
             total, items = anomaly_results.list_anomalies(
@@ -164,7 +195,12 @@ def monitoring_router(settings, database, authenticate):
         )
 
     @router.get("/anomalies/{anomaly_id}", response_model=Anomaly)
-    def anomaly(anomaly_id: Annotated[str, Path(min_length=1, max_length=200)]):
+    def anomaly(anomaly_id: Annotated[str, Path(min_length=1, max_length=200)], db: service):
+        if settings.detection_results_source == "database":
+            found = detection_results.get_anomaly(db.session, settings.version, anomaly_id)
+            if found is None:
+                raise HTTPException(404, "Anomaly not found")
+            return found
         try:
             found = anomaly_results.get_anomaly(anomaly_id)
         except anomaly_results.ResultsUnavailable:
@@ -174,7 +210,14 @@ def monitoring_router(settings, database, authenticate):
         return found
 
     @router.get("/anomalies/{anomaly_id}/explanation", response_model=AnomalyExplanation)
-    def explanation(anomaly_id: Annotated[str, Path(min_length=1, max_length=200)]):
+    def explanation(anomaly_id: Annotated[str, Path(min_length=1, max_length=200)], db: service):
+        if settings.detection_results_source == "database":
+            found = detection_results.get_anomaly(
+                db.session, settings.version, anomaly_id, explanation=True
+            )
+            if found is None:
+                raise HTTPException(404, "Anomaly not found")
+            return found
         try:
             found = anomaly_results.explanation(anomaly_id)
         except anomaly_results.ResultsUnavailable:
@@ -184,7 +227,9 @@ def monitoring_router(settings, database, authenticate):
         return found
 
     @router.get("/model", response_model=ModelCard)
-    def model():
+    def model(db: service):
+        if settings.detection_results_source == "database":
+            return detection_results.model_card(db.session, settings.version)
         try:
             return anomaly_results.model_card()
         except anomaly_results.ResultsUnavailable:
