@@ -1,0 +1,15 @@
+# Tested versions (Python 3.11). Ranges allow compatible installs; exact versions used are in docs/ARCHITECTURE.md
+pandas>=2.2,<3
+numpy>=1.26,<3
+scipy>=1.11
+scikit-learn>=1.4
+lightgbm>=4.3
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2.6
+httpx>=0.27
+pytest>=8
+shap>=0.44
+torch>=2.2          # deep-ensemble consensus (AE, VAE, Transformer-AE) + LSTM forecaster
+xgboost>=2.0        # benchmarked supervised alternative (pipeline/zoo.py)
+statsmodels>=0.14  # only if a per-merchant statistical forecaster (ETS/Theta/SARIMA) is selected

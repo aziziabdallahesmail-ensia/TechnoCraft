@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --page: 246 247 249; --surface: 255 255 255; --raised: 241 243 246; --ink: 25 25 25; --muted: 102 102 102;
+  --line: 231 231 231; --accent: 37 125 224; --good: 0 108 16; --warn: 176 118 0; --serious: 209 96 40; --crit: 220 60 61;
+  /* chart roles (dataviz reference palette) */
+  --c-series: #257de0; --c-series-2: #f47230; --c-expected: #8a8a8a; --c-band: rgba(37,125,224,0.10);
+  --c-grid: #e7e7e7; --c-axis: #c2c2c2; --c-text2: #666666; --c-surface: #ffffff;
+  --c-good: #0aac23; --c-warning: #fbb315; --c-serious: #f18a59; --c-critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: 11 11 11; --surface: 25 25 25; --raised: 34 34 34; --ink: 239 239 239; --muted: 156 156 156;
+    --line: 48 48 48; --accent: 51 140 237; --good: 83 197 86; --warn: 251 179 21; --serious: 241 138 89; --crit: 235 98 99;
+    --c-series: #338ced; --c-series-2: #e76624; --c-expected: #9c9c9c; --c-band: rgba(51,140,237,0.16);
+    --c-grid: #303030; --c-axis: #474747; --c-text2: #9c9c9c; --c-surface: #191919;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: 11 11 11; --surface: 25 25 25; --raised: 34 34 34; --ink: 239 239 239; --muted: 156 156 156;
+  --line: 48 48 48; --accent: 51 140 237; --good: 83 197 86; --warn: 251 179 21; --serious: 241 138 89; --crit: 235 98 99;
+  --c-series: #338ced; --c-series-2: #e76624; --c-expected: #9c9c9c; --c-band: rgba(51,140,237,0.16);
+  --c-grid: #303030; --c-axis: #474747; --c-text2: #9c9c9c; --c-surface: #191919;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-page text-ink font-sans antialiased; }
+.tnum { font-variant-numeric: tabular-nums; }
+.card { @apply bg-surface rounded-xl border border-line shadow-card; }
+.btn { @apply inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium hover:bg-raised transition-colors disabled:opacity-50; }
+.btn-primary { @apply inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 transition-opacity; }
+.input { @apply rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent/40; }
+.th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted; }
+.td { @apply px-3 py-2 text-sm; }
+.recharts-cartesian-grid line { stroke: var(--c-grid); }
+.recharts-text { fill: var(--c-text2); font-size: 11px; }
+@media print { .no-print { display: none !important; } body { background: white; } }

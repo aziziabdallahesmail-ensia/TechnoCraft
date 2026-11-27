@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+artifacts/*.sqlite
+.DS_Store
+# official data is not versioned (team convention) — place the 4 CSVs in data/
+data/*.csv
+docs/*.pdf
+artifacts/merchant_day_scores.csv
