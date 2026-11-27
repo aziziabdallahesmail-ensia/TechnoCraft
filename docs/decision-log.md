@@ -3,6 +3,12 @@
 Recorded during implementation on 2026-11-27. These are implementation records;
 their repository commit history supplies the submission audit timestamps.
 
+The dashboard Q&A assistant now uses LangChain with Gemini and restricted
+PostgreSQL views, superseding model decision D-011's local-only assumption for
+this new runtime feature. Gemini receives bounded questions/context and approved
+operational results; card data and raw source records remain excluded. See
+[assistant.md](assistant.md) for configuration and execution boundaries.
+
 | ID | Alternatives | Decision and evidence | Revisit when |
 | --- | --- | --- | --- |
 | 01 | Custom queue; PGMQ; Debezium/Kafka | Use Debezium/Kafka, explicitly selected by the user, to combine a source snapshot with continuous capture and replay. | The deployment no longer needs a retained event stream. |

@@ -1,5 +1,8 @@
 # Operator backend API
 
+The optional conversational SQL assistant is documented in [assistant.md](assistant.md),
+including its POST contract, restricted reader and Gemini configuration.
+
 ## Stack and data access
 
 FastAPI owns HTTP routing and authentication; SQLModel maps existing private

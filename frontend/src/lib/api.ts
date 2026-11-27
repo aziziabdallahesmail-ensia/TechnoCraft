@@ -39,6 +39,11 @@ import type {
   MerchantProfile,
   ProfilingOverview,
 } from "@/lib/profiling-types"
+import type {
+  AssistantReply,
+  AssistantStatus,
+  ChatMessage,
+} from "@/lib/assistant-types"
 
 export const API_BASE =
   (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api"
@@ -119,16 +124,27 @@ export async function request<T>(
     token,
     params,
     signal,
-  }: { token: string | null; params?: Query; signal?: AbortSignal }
+    method = "GET",
+    body,
+  }: {
+    token: string | null
+    params?: Query
+    signal?: AbortSignal
+    method?: "GET" | "POST"
+    body?: unknown
+  }
 ): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}${toSearch(params)}`, {
+      method,
       headers: {
         Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       signal,
+      body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error
@@ -159,6 +175,19 @@ export function createApi(token: string | null) {
     request<T>(path, { token, params, signal })
   const f = (filters: ActivityFilters) => filters as Query
   return {
+    assistantStatus: (signal?: AbortSignal) =>
+      get<AssistantStatus>("/assistant/status", undefined, signal),
+    askAssistant: (
+      question: string,
+      history: ChatMessage[],
+      signal?: AbortSignal
+    ) =>
+      request<AssistantReply>("/assistant/ask", {
+        token,
+        method: "POST",
+        body: { question, history },
+        signal,
+      }),
     merchantProfile: (id: string, signal?: AbortSignal) =>
       get<MerchantProfile>(
         `/profiling/merchants/${encodeURIComponent(id)}`,

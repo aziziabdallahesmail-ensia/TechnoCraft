@@ -224,6 +224,16 @@ are restricted to the local Docker network/loopback in this development setup.
 Protect those interfaces, the retained Kafka volume, and the replication credentials
 when deploying elsewhere. Do not expose internal schemas through the Data API.
 
+## Conversational dashboard assistant
+
+The global Q&A panel calls authenticated FastAPI assistant routes. LangChain's
+`create_agent` uses `ChatGoogleGenerativeAI` and guarded SQL tools over dedicated
+PostgreSQL views. A separate reader login and deterministic SQL validation enforce
+read-only access; the normal application owner connection never executes generated
+SQL. Gemini receives only bounded questions/context and approved operational results.
+Chat scope is independent of dashboard filters and defaults to all history. See
+[assistant.md](assistant.md) for configuration, privacy boundaries and limits.
+
 ## References
 
 - [PostgreSQL logical replication configuration](https://www.postgresql.org/docs/16/logical-replication-config.html)

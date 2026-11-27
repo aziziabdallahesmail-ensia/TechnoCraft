@@ -19,6 +19,7 @@ import * as React from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { FreshnessIndicator, RefreshControls } from "@/components/freshness"
+import { AssistantPanel } from "@/components/assistant-panel"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -152,6 +153,7 @@ export function AppShell() {
           <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-5" />
           <FreshnessIndicator />
           <div className="ml-auto flex items-center gap-1.5">
+            <AssistantPanel />
             <RefreshControls />
             <ThemeToggle />
           </div>

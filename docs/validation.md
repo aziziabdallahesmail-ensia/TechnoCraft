@@ -1,5 +1,53 @@
 # Verification record
 
+## Assistant latency investigation (2026-11-27)
+
+- A live read-only probe with `gemini-3.8-flash` confirmed four successful provider
+  calls followed by a provider 504 in the SQL checker after 18.17 seconds. The
+  request failed after 37.69 seconds. The API key was accepted for the preceding
+  calls; the error was not a key-rejection response.
+- The implementation now supplies the static schema catalog directly and combines
+  independent SQL checking with execution in one guarded tool. The normal path
+  requires four provider calls instead of seven, while retaining deterministic
+  SQL checks, the dedicated reader, and current-turn evidence validation.
+- Gemini 3+ reasoning effort is set to low. Provider calls get thirty seconds,
+  with no SDK retries, within the unchanged sixty-second turn deadline. Timeouts
+  and rate/quota failures have specific sanitized HTTP responses and safe timing logs.
+- Deployment and live timing validation of this change are pending: Codex's
+  automatic approval reviewer reached its usage limit before the verification
+  command could run. The existing running backend still uses the previous image.
+- **66 local SQL/policy/error-classification checks passed**, with 19 async/API
+  cases excluded from this sandbox-only selection. Ruff lint/format and whitespace
+  checks passed. Full agent/HTTP/database regressions remain pending alongside
+  live deployment verification; this result does not claim those checks passed.
+
+## Dashboard Q&A assistant verification (2026-11-27)
+
+- **164 platform tests passed**, with 19 E2E/optional legacy-ML cases deselected,
+  using `pytest -q -m 'not e2e and not ml'` and a disposable
+  `technocraft_test_assistant` database. Existing detection/Feast parity and
+  profiling tests are included. Three pre-existing library deprecation/optional
+  feature warnings remain.
+- The focused assistant selection passed **82 tests**, covering the real LangChain
+  tool loop, multilingual refusal gates, bounded context, auth, malicious SQL,
+  non-owner privileges, exact decimals, output limits, savepoints, statement
+  timeouts, completed-run snapshot isolation and HTTP-to-PostgreSQL execution.
+  The final exact-amount assertion also passed against the existing dashboard API.
+- The existing frontend/ML-source restricted-wording check passed. The initial
+  unrestricted non-E2E run was stopped during an unrelated legacy forecasting
+  check; that optional module is excluded from the platform result above.
+- Ruff lint/format, whitespace validation, frontend ESLint/production build,
+  Compose configuration validation and nginx configuration syntax passed.
+- Playwright browser checks used mocked API responses at **1440×960** and
+  **390×844**. Results, expandable SQL/freshness, independent chat scope, follow-up
+  context, navigation, reload/reset/sign-out behavior and safe refusal rendering passed.
+  Desktop/mobile screenshots were inspected. No generated HTML is executed.
+- No Gemini key was configured, so live-provider answer quality and provider-side
+  credential validation were not exercised. The feature remains disabled by
+  default; configuration is documented in [assistant.md](assistant.md).
+- Official CSVs and saved prediction/model artifacts are unchanged. The optional
+  legacy tests' generated files were restored after that run.
+
 ## Live detection verification (2026-11-27)
 
 - The complete non-E2E, non-legacy-ML suite passed **76 tests** in 513.74 seconds.
