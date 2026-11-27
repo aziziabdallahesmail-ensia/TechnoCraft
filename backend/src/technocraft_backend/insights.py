@@ -378,19 +378,92 @@ def _shap_items(shap: dict | None, labels: dict) -> list[dict] | None:
     return sorted(items, key=lambda x: -abs(x["phi"]))
 
 
+def _forecast_selection(target: str) -> dict | None:
+    """The benchmark leaderboard that chose the served forecaster (artifacts/model_selection.json)."""
+    sel = (_json(anomaly_results.SELECTION_FILE) or {}).get("forecast")
+    if not sel:
+        return None
+    members = sel.get("members", [])
+    chosen = " + ".join(members)
+    board = []
+    for name, v in (sel.get("generalisation") or {}).items():
+        board.append(
+            {
+                "name": name,
+                "selected": name == chosen,
+                "family": "ensemble" if "+" in name else None,
+                "wape_test": v.get(f"{target}_cv_test"),
+                "wape_train": v.get(f"{target}_cv_train"),
+                "wape_unseen": v.get(f"{target}_unseen_merchants"),
+                "origin_std": v.get(f"{target}_origin_std"),
+                "coverage80": v.get(f"{target}_test_cov80"),
+                "skill": v.get("train_skill"),
+            }
+        )
+    board.sort(key=lambda b: (b["skill"] is None, b["skill"]))
+    for i, b in enumerate(board, 1):
+        b["rank"] = i
+    return {
+        "members": members,
+        "rule": sel.get("rule"),
+        "selected_by": sel.get("selected_by"),
+        "attribution": sel.get("attribution"),
+        "leaderboard": board,
+    }
+
+
+def _wape(y: pd.Series, p: pd.Series) -> float | None:
+    total = float(y.sum())
+    return round(float((y - p).abs().sum()) / total, 4) if total > 0 else None
+
+
+def _horizon_diagnostics(bt: pd.DataFrame, margin: float) -> list[dict]:
+    """Out-of-sample accuracy per forecast horizon (test folds, normal days only)."""
+    if bt.empty or "fold" not in bt:
+        return []
+    t = bt[(bt.fold == "test") & (bt.is_anomaly == 0)].dropna(subset=["actual"])
+    out = []
+    for h, g in t.groupby("h"):
+        inside = (g.actual >= g.p10 - margin) & (g.actual <= g.p90 + margin)
+        out.append(
+            {
+                "h": int(h),
+                "wape_model": _wape(g.actual, g.p50),
+                "wape_naive": _wape(g.actual, g.naive) if "naive" in g else None,
+                "coverage80": round(float(inside.mean()), 4),
+                "points": int(len(g)),
+            }
+        )
+    return out
+
+
+def _latest_per_date(rows: pd.DataFrame) -> pd.DataFrame:
+    """Test-fold forecasts, one per date: the most recent origin (shortest horizon) wins."""
+    return rows.sort_values(["date", "origin"]).drop_duplicates("date", keep="last").sort_values("date")
+
+
+def _member_cols(df: pd.DataFrame) -> list[str]:
+    return [c for c in df.columns if c.startswith("m__")]
+
+
 def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
     fc = _insight(f"forecast_{target}.json")
     if fc is None:
         raise InsightUnavailable(
-            "Forecasts are produced by a full engine run (needs the ML extras): "
+            "Forecasts are produced by the AI engine (needs the ML extras): "
             "`cd backend && uv run --with-requirements requirements-ml.txt "
-            "python -m technocraft_backend.ml.pipeline.run`, "
+            "python -m technocraft_backend.ml.pipeline.forecast_only`, "
             "then rebuild the backend."
         )
     s = scores()
     last = s.date.max()
     hist = s[s.date > last - pd.Timedelta(days=28)]
     labels = fc.get("feature_labels", {})
+    metrics = fc.get("metrics") or {}
+    margin = float(metrics.get("conformal_margin") or 0.0)
+    bt_all = pd.DataFrame(fc.get("backtest_merchants") or [])
+    scope_metrics = None
+    merchants_fc = pd.DataFrame(fc.get("merchants") or [])
     if merchant_id:
         hist = hist[hist.merchant_id == merchant_id]
         history = [
@@ -404,14 +477,25 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
         points = [
             {
                 **{k: p.get(k) for k in ("date", "p10", "p50", "p90", "alert", "level")},
+                "members": p.get("members") or {},
                 "drivers": _shap_items(p.get("shap"), labels),
             }
             for p in fc["merchants"]
             if p["merchant_id"] == merchant_id
         ]
-        backtest = [
-            b for b in fc.get("backtest_merchants", []) if b.get("merchant_id") == merchant_id
-        ]
+        bt = bt_all[bt_all.merchant_id == merchant_id] if len(bt_all) else bt_all
+        if len(bt) and "fold" in bt:
+            own = bt[(bt.fold == "test") & (bt.is_anomaly == 0)].dropna(subset=["actual"])
+            if len(own):
+                inside = (own.actual >= own.p10 - margin) & (own.actual <= own.p90 + margin)
+                scope_metrics = {
+                    "wape_model": _wape(own.actual, own.p50),
+                    "wape_naive": _wape(own.actual, own.naive),
+                    "coverage80": round(float(inside.mean()), 4),
+                    "points": int(len(own)),
+                }
+            bt = _latest_per_date(bt[bt.fold == "test"])
+            bt = bt.assign(p10=(bt.p10 - margin).clip(lower=0), p90=bt.p90 + margin)
     else:
         g = (
             hist.groupby("date_str")
@@ -422,8 +506,49 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
             {"date": r.date_str, "actual": _num(r.actual, 1), "flagged": int(r.flagged)}
             for r in g.itertuples()
         ]
-        points = [{k: p.get(k) for k in ("date", "p10", "p50", "p90")} for p in fc["network"]]
-        backtest = fc.get("backtest_network", [])
+        member_sums: dict[str, dict[str, float]] = {}
+        if len(merchants_fc) and "members" in merchants_fc:
+            expanded = pd.DataFrame(list(merchants_fc["members"].fillna({}).map(dict)))
+            expanded["date"] = merchants_fc["date"].to_numpy()
+            member_sums = expanded.groupby("date").sum(numeric_only=True).to_dict("index")
+        points = [
+            {
+                **{k: p.get(k) for k in ("date", "p10", "p50", "p90")},
+                "members": {k: round(v, 2) for k, v in member_sums.get(p["date"], {}).items()},
+            }
+            for p in fc["network"]
+        ]
+        bt = pd.DataFrame()
+        if len(bt_all) and "fold" in bt_all:
+            t = bt_all[bt_all.fold == "test"]
+            num = ["p10", "p50", "p90", "actual", "naive", *_member_cols(t)]
+            net = t.groupby(["origin", "date"])[num].sum().reset_index()
+            # a sum of quantiles overstates the band of a sum: shrink to the root-sum-of-squares spread
+            spread = (
+                t.assign(lo=(t.p50 - t.p10 + margin) ** 2, hi=(t.p90 - t.p50 + margin) ** 2)
+                .groupby(["origin", "date"])[["lo", "hi"]]
+                .sum()
+                .pow(0.5)
+                .reset_index()
+            )
+            net = net.merge(spread, on=["origin", "date"])
+            net = net.assign(p10=(net.p50 - net.lo).clip(lower=0), p90=net.p50 + net.hi)
+            net["h"] = (pd.to_datetime(net.date) - pd.to_datetime(net.origin)).dt.days
+            bt = _latest_per_date(net.drop(columns=["lo", "hi"]))
+    backtest = [
+        {
+            "date": r["date"],
+            "origin": r["origin"],
+            "h": int(r["h"]) if "h" in r and pd.notna(r["h"]) else None,
+            "actual": _num(r["actual"], 2),
+            "p10": _num(r["p10"], 2),
+            "p50": _num(r["p50"], 2),
+            "p90": _num(r["p90"], 2),
+            "naive": _num(r.get("naive"), 2),
+            "members": {c[3:]: _num(r[c], 2) for c in _member_cols(bt) if c != "m__lightgbm_quantile"},
+        }
+        for r in (bt.to_dict("records") if len(bt) else [])
+    ]
     alerts = (
         [
             {
@@ -445,11 +570,14 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
         "merchant_id": merchant_id,
         "origin": fc.get("origin"),
         "members": fc.get("members"),
-        "metrics": fc.get("metrics"),
+        "metrics": metrics,
         "importance": fc.get("importance"),
         "history": history,
         "forecast": points,
         "backtest": backtest,
+        "horizon": _horizon_diagnostics(bt_all, margin) if len(bt_all) else [],
+        "selection": _forecast_selection(target),
+        "scope_metrics": scope_metrics,
         "alerts": alerts,
     }
 

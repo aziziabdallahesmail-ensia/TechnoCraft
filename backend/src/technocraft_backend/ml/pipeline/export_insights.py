@@ -111,8 +111,9 @@ def build_forecast(fr: dict) -> dict:
     bt = _dates(bt) if isinstance(bt, pd.DataFrame) and len(bt) else pd.DataFrame()
     network_bt = []
     if len(bt):
-        agg = bt.groupby(["origin", "date"]).agg(p10=("p10", "sum"), p50=("p50", "sum"), p90=("p90", "sum"),
-                                                 actual=("actual", "sum")).reset_index()
+        num = [c for c in ["p10", "p50", "p90", "actual", "naive"] if c in bt] + [c for c in bt if c.startswith("m__")]
+        keys = ["origin", "date"] + (["fold"] if "fold" in bt else [])
+        agg = bt.groupby(keys)[num].sum().reset_index()
         network_bt = agg.to_dict("records")
     return dict(
         target=fr["target"], origin=fr.get("origin"), members=fr.get("members"), metrics=fr.get("metrics", {}),

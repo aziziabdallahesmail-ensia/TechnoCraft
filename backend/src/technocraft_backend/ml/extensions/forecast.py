@@ -158,9 +158,13 @@ def run_forecast(daily: pd.DataFrame, target: str = "n_tx") -> dict:
         if Xte.empty:
             continue
         P = _predict(_fit(Xtr, target), Xte)
+        mp = {"lightgbm_quantile": P[:, 1]}
         if ensemble:
-            P, _ = _ensemble(P, Xte, T, ctx)
-        bt.append(Xte.assign(p10=P[:, 0], p50=P[:, 1], p90=P[:, 2], fold="calibration" if T in calib_origins else "test"))
+            P, mp = _ensemble(P, Xte, T, ctx)
+        # keep every member's P50 so the console can show how each member did out of sample
+        mcols = {f"m__{k.split(' ')[0]}": v for k, v in mp.items()}
+        bt.append(Xte.assign(p10=P[:, 0], p50=P[:, 1], p90=P[:, 2], **mcols,
+                             fold="calibration" if T in calib_origins else "test"))
     bt = pd.concat(bt) if bt else pd.DataFrame()
 
     def scores(ok, conf):
@@ -183,7 +187,10 @@ def run_forecast(daily: pd.DataFrame, target: str = "n_tx") -> dict:
         cal, tst = ok[ok.fold == "calibration"], ok[ok.fold == "test"]
         if len(cal):
             conf = float(np.quantile(np.maximum(cal.p10 - cal[target], cal[target] - cal.p90), 0.8))
-        metrics = dict(scores(tst, conf), conformal_margin=round(conf, 3),
+        member_cols = [c for c in tst.columns if c.startswith("m__")]
+        members_test = {c[3:]: round(float(np.abs(tst[target] - tst[c]).sum() / max(tst[target].sum(), 1)), 4)
+                        for c in member_cols if tst[c].notna().all()}
+        metrics = dict(scores(tst, conf), conformal_margin=round(conf, 3), members_test_wape=members_test,
                        evaluation="TEST period (targets 25 Oct - 13 Nov), conformal margin fitted on calibration folds only",
                        train_backtest=scores(cal, conf),
                        origins_calibration=[d.strftime("%Y-%m-%d") for d in calib_origins],
@@ -221,8 +228,9 @@ def run_forecast(daily: pd.DataFrame, target: str = "n_tx") -> dict:
                   for c, lv, row in zip(contrib, Xf.level.to_numpy(), Xf[FEATURES].to_numpy())]
     hist_contrib = models[0.5].predict(Xall[FEATURES].sample(min(3000, len(Xall)), random_state=config.SEED), pred_contrib=True)
     importance = {f: round(float(np.abs(hist_contrib[:, i]).mean()), 4) for i, f in enumerate(FEATURES)}
-    backtest = bt[["merchant_id", "origin", "date", "h", "p10", "p50", "p90", target]].rename(columns={target: "actual"}) \
-        if len(bt) else pd.DataFrame()
+    bt_cols = ["merchant_id", "origin", "date", "h", "p10", "p50", "p90", target, "lag_same_dow", "is_anomaly", "fold"]
+    backtest = bt[bt_cols + [c for c in bt.columns if c.startswith("m__")]] \
+        .rename(columns={target: "actual", "lag_same_dow": "naive"}) if len(bt) else pd.DataFrame()
     if metrics:
         metrics["model"] = " + ".join(members)
         if unavailable:

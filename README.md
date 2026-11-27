@@ -120,7 +120,15 @@ cd backend
 uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.export_insights
 ```
 
-A full engine run (command below) also writes the forecasts there.
+A full engine run (command below) also writes the forecasts there. To (re)build only the forecasts from the stored scores, with the forecaster selected in `artifacts/model_selection.json` (currently Transformer + Timestral-209M), without touching the prediction file (about 3 minutes; Timestral needs its Hugging Face weights once):
+
+```bash
+cd backend
+uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.forecast_only
+docker compose up -d --build --wait backend   # serve them
+```
+
+The Forecast page then shows the served ensemble and its benchmark rank, the 7-day fan chart with each member's own forecast, the out-of-sample track record on the test weeks, error and range coverage by horizon, and TreeSHAP drivers.
 
 ### Anomaly screens and the AI engine
 

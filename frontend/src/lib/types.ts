@@ -484,6 +484,60 @@ export interface ForecastDriver {
   effect_pct: number
 }
 
+export type ForecastMembers = Record<string, number | null>
+
+export interface ForecastPoint {
+  date: string
+  p10: number
+  p50: number
+  p90: number
+  alert?: string | null
+  level?: number | null
+  members?: ForecastMembers
+  drivers?: ForecastDriver[] | null
+}
+
+export interface ForecastBacktestPoint {
+  date: string
+  origin: string
+  h: number | null
+  actual: number | null
+  p10: number | null
+  p50: number | null
+  p90: number | null
+  naive: number | null
+  members: ForecastMembers
+}
+
+export interface ForecastHorizon {
+  h: number
+  wape_model: number | null
+  wape_naive: number | null
+  coverage80: number
+  points: number
+}
+
+export interface ForecastCandidate {
+  name: string
+  rank: number
+  selected: boolean
+  family: string | null
+  wape_test: number | null
+  wape_train: number | null
+  wape_unseen: number | null
+  origin_std: number | null
+  coverage80: number | null
+  skill: number | null
+}
+
+export interface ForecastSelection {
+  members: string[]
+  rule: string | null
+  selected_by: string | null
+  attribution: string | null
+  leaderboard: ForecastCandidate[]
+}
+
 export interface ForecastData {
   target: ForecastTarget
   target_label: string
@@ -493,8 +547,11 @@ export interface ForecastData {
   metrics: Record<string, unknown> | null
   importance: { feature: string; label: string; mean_abs: number }[] | null
   history: { date: string; actual: number | null; flagged: number }[]
-  forecast: { date: string; p10: number; p50: number; p90: number; alert?: string | null; level?: number | null; drivers?: ForecastDriver[] | null }[]
-  backtest: { origin: string; date: string; p10?: number; p50: number; p90?: number; actual: number; merchant_id?: string }[]
+  forecast: ForecastPoint[]
+  backtest: ForecastBacktestPoint[]
+  horizon: ForecastHorizon[]
+  selection: ForecastSelection | null
+  scope_metrics: { wape_model: number | null; wape_naive: number | null; coverage80: number | null; points: number } | null
   alerts: { merchant_id: string; date: string; alert: string; p50: number | null; level: number | null }[]
 }
 

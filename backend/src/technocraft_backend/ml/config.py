@@ -93,7 +93,7 @@ DEEP_WEIGHT_GRID = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0)
 THRESHOLD_HYBRID = 101.0 # DEFAULT only (= hybrid path off): opening threshold of the deep-boosted score, learned
                          # jointly with DEEP_WEIGHT; the engine path keeps THRESHOLD_OPEN (union rule, model.decide)
 # 7-day forecaster: mean of these members (extensions/forecast_zoo.py); LightGBM-quantile is always fitted for SHAP
-FORECAST_MEMBERS = ("transformer",)
+FORECAST_MEMBERS = ("transformer", "timestral_zero_shot")  # = artifacts/model_selection.json
 
 # Criticality levels (B1 impact matrix plugs in here)
 CRITICALITY_BANDS = [  # (min score, level)
