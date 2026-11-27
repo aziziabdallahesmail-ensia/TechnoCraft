@@ -30,6 +30,7 @@ from .schemas import (
     TransactionList,
     TrendPoint,
     Trends,
+    filter_values,
 )
 
 
@@ -110,11 +111,10 @@ class Analytics:
     def conditions(self, filters, *, period=True):
         result = [T.version == self.version]
         for name in ("merchant_id", "merchant_category", "payment_channel", "transaction_status"):
-            value = getattr(filters, name)
-            if value is not None:
-                result.append(dimension(name) == value)
-        if filters.source_split:
-            result.append(T.source_split == filters.source_split)
+            if values := filter_values(getattr(filters, name)):
+                result.append(dimension(name).in_(values))
+        if splits := filter_values(filters.source_split):
+            result.append(T.source_split.in_(splits))
         if period:
             if filters.start_date:
                 result.append(T.transaction_day >= filters.start_date)
@@ -124,14 +124,15 @@ class Analytics:
 
     def context(self, filters: ActivityFilters) -> Context:
         coverage_conditions = [T.version == self.version]
-        if filters.source_split:
-            coverage_conditions.append(T.source_split == filters.source_split)
+        splits = filter_values(filters.source_split)
+        if splits:
+            coverage_conditions.append(T.source_split.in_(splits))
         first, last = self.session.exec(
             select(func.min(T.transaction_day), func.max(T.transaction_day)).where(
                 *coverage_conditions
             )
         ).one()
-        if filters.source_split in (None, "train"):
+        if splits is None or "train" in splits:
             label_first, label_last = self.session.exec(
                 select(func.min(DailyLabel.date), func.max(DailyLabel.date))
             ).one()

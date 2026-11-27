@@ -42,6 +42,14 @@ class ActivityFilters(BaseModel):
         return self
 
 
+def filter_values(value) -> list | None:
+    """A filter as a list of accepted values: single-value filters (the console) and
+    multi-value filters (reports) share every query path. ``None`` means no filter."""
+    if value is None or value == []:
+        return None
+    return list(value) if isinstance(value, list | tuple) else [value]
+
+
 class Coverage(Schema):
     start_date: date | None
     end_date: date | None

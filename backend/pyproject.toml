@@ -12,6 +12,7 @@ dependencies = [
     "langchain-google-genai==4.5.3",
     "psycopg[binary,pool]==3.3.9",
     "pydantic==2.14.4",
+    "reportlab==5.1.0",
     "sqlglot==30.35.0",
     "sqlmodel==0.0.50",
     "uvicorn==0.54.0",
@@ -39,6 +40,7 @@ markers = [
     "ml: requires the AI-engine extras in requirements-ml.txt",
     "profiling: requires the profiling optional dependency",
     "detection: requires the detection optional dependency",
+    "console_font: render reports with the bundled Montserrat font",
 ]
 
 [tool.ruff]

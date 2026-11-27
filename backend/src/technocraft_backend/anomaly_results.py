@@ -27,6 +27,7 @@ import pandas as pd
 
 from .ml import config as ml_config
 from .ml.pipeline.explain import build_facts, render
+from .schemas import filter_values
 
 SCORES_FILE = "merchant_day_scores.csv"
 INCIDENTS_FILE = "systemic_incidents.json"
@@ -166,12 +167,13 @@ def list_anomalies(filters, anomaly_type=None, level=None, limit=50, offset=0):
     """Episodes matching the shared filters; payment channel/status do not apply to
     merchant-day episodes and are ignored."""
     ep = load().episodes
-    if filters.merchant_id:
-        ep = ep[ep["merchant_id"] == filters.merchant_id]
-    if filters.merchant_category:
-        ep = ep[ep["merchant_category"] == filters.merchant_category]
-    if filters.source_split:
-        ep = ep[ep["split"] == filters.source_split]
+    for column, value in (
+        ("merchant_id", filters.merchant_id),
+        ("merchant_category", filters.merchant_category),
+        ("split", filters.source_split),
+    ):
+        if values := filter_values(value):
+            ep = ep[ep[column].isin(values)]
     if filters.start_date:
         ep = ep[ep["end"] >= filters.start_date.isoformat()]
     if filters.end_date:

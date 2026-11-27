@@ -1,12 +1,12 @@
 """Operator-facing monitoring routes. Anomaly routes serve the AI engine's stored results."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import Field
 
-from . import anomaly_results, detection_results, insights
+from . import anomaly_results, detection_results, insights, reports
 from .analytics import Analytics
 from .schemas import (
     ActivityFilters,
@@ -157,47 +157,68 @@ def monitoring_router(settings, database, authenticate):
             503, {"code": "detection_unavailable", "message": "Detection unavailable"}
         )
 
-    @router.get("/anomalies", response_model=AnomalyList)
-    def anomalies(query: Annotated[AnomalyQuery, Query()], db: service):
+    def anomaly_page(session, filters, anomaly_type, level, limit, offset=0):
         if settings.detection_results_source == "database":
             result = detection_results.list_anomalies(
-                db.session,
-                settings.version,
-                filters_from(query),
-                query.anomaly_type,
-                query.criticality,
-                query.limit,
-                query.offset,
+                session, settings.version, filters, anomaly_type, level, limit, offset
             )
             if result is None:
-                return AnomalyList(limit=query.limit, offset=query.offset)
+                return AnomalyList(limit=limit, offset=offset)
             total, items = result
             return AnomalyList(
                 availability="available",
                 message="Merchant-day anomaly episodes",
                 total=total,
                 items=items,
-                limit=query.limit,
-                offset=query.offset,
+                limit=limit,
+                offset=offset,
             )
         # Results come from the AI engine's artifacts, never from training labels.
         try:
             total, items = anomaly_results.list_anomalies(
-                filters_from(query),
-                query.anomaly_type,
-                query.criticality,
-                query.limit,
-                query.offset,
+                filters, anomaly_type, level, limit, offset
             )
         except anomaly_results.ResultsUnavailable:
-            return AnomalyList(limit=query.limit, offset=query.offset)
+            return AnomalyList(limit=limit, offset=offset)
         return AnomalyList(
             availability="available",
             message="Anomaly episodes detected by the AI engine",
             total=total,
             items=items,
-            limit=query.limit,
-            offset=query.offset,
+            limit=limit,
+            offset=offset,
+        )
+
+    @router.get("/anomalies", response_model=AnomalyList)
+    def anomalies(query: Annotated[AnomalyQuery, Query()], db: service):
+        return anomaly_page(
+            db.session,
+            filters_from(query),
+            query.anomaly_type,
+            query.criticality,
+            query.limit,
+            query.offset,
+        )
+
+    @router.get("/reports/dashboard.pdf", response_class=Response)
+    def dashboard_report(query: Annotated[reports.ReportQuery, Query()], db: service):
+        def listing(filters, kind, level, limit):
+            return anomaly_page(db.session, filters, kind, level, limit)
+
+        data = reports.collect(
+            db,
+            listing,
+            query.filters(),
+            query.sections,
+            datetime.now(UTC),
+        )
+        return Response(
+            reports.render_pdf(data),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{reports.filename(data)}"',
+                "Cache-Control": "no-store",
+            },
         )
 
     @router.get("/anomalies/{anomaly_id}", response_model=Anomaly)

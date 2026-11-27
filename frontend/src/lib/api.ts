@@ -27,6 +27,8 @@ import type {
   NetworkIncidents,
   Operator,
   PipelineStatus,
+  ReportFilters,
+  ReportSection,
   Summary,
   TransactionDetail,
   TransactionFeatures,
@@ -81,12 +83,15 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | boolean | null | undefined>
+type QueryValue = string | number | boolean | null | undefined
+type Query = Record<string, QueryValue | readonly string[]>
 
 function toSearch(params?: Query) {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== undefined && value !== null && value !== "")
+    if (Array.isArray(value)) {
+      for (const item of value) search.append(key, item)
+    } else if (value !== undefined && value !== null && value !== "")
       search.set(key, String(value))
   }
   const text = search.toString()
@@ -118,28 +123,26 @@ export function onUnauthorized(handler: (() => void) | null) {
   unauthorizedHandler = handler
 }
 
-export async function request<T>(
+interface RequestOptions {
+  token: string | null
+  params?: Query
+  signal?: AbortSignal
+  method?: "GET" | "POST"
+  body?: unknown
+  accept?: string
+}
+
+/** Fetch with the shared error handling; resolves only for successful responses. */
+async function send(
   path: string,
-  {
-    token,
-    params,
-    signal,
-    method = "GET",
-    body,
-  }: {
-    token: string | null
-    params?: Query
-    signal?: AbortSignal
-    method?: "GET" | "POST"
-    body?: unknown
-  }
-): Promise<T> {
+  { token, params, signal, method = "GET", body, accept = "application/json" }: RequestOptions
+): Promise<Response> {
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}${toSearch(params)}`, {
       method,
       headers: {
-        Accept: "application/json",
+        Accept: accept,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -162,7 +165,27 @@ export async function request<T>(
     if (response.status === 401 && token) unauthorizedHandler?.()
     throw error
   }
-  return (await response.json()) as T
+  return response
+}
+
+export async function request<T>(path: string, options: RequestOptions): Promise<T> {
+  return (await (await send(path, options)).json()) as T
+}
+
+export interface DownloadedFile {
+  blob: Blob
+  filename: string
+}
+
+/** Binary download; the file name comes from the backend's Content-Disposition header. */
+export async function download(
+  path: string,
+  options: RequestOptions & { fallbackName: string }
+): Promise<DownloadedFile> {
+  const response = await send(path, options)
+  const disposition = response.headers.get("Content-Disposition") ?? ""
+  const match = /filename="?([^";]+)"?/i.exec(disposition)
+  return { blob: await response.blob(), filename: match?.[1] ?? options.fallbackName }
 }
 
 export interface Paging {
@@ -313,6 +336,18 @@ export function createApi(token: string | null) {
       get<PipelineStatus>("/pipeline/status", undefined, signal),
     featureSchema: (signal?: AbortSignal) =>
       get<FeatureSchema>("/features/schema", undefined, signal),
+    dashboardReport: (
+      filters: ReportFilters,
+      sections: readonly ReportSection[],
+      signal?: AbortSignal
+    ) =>
+      download("/reports/dashboard.pdf", {
+        token,
+        params: { ...filters, sections },
+        signal,
+        accept: "application/pdf",
+        fallbackName: "satim-network-report.pdf",
+      }),
   }
 }
 

@@ -17,7 +17,7 @@ import { cn } from "cn"
 
 const ALL = "__all__"
 
-function FilterSelect({
+export function FilterSelect({
   label,
   allLabel,
   value,
@@ -72,11 +72,39 @@ function FilterSelect({
 
 export function DateRangeFilter({ context }: { context?: Context }) {
   const { filters, setFilters } = useFilters()
+  return (
+    <DateRangePicker
+      start={filters.start_date ?? context?.filters.start_date ?? null}
+      end={filters.end_date ?? context?.filters.end_date ?? null}
+      explicit={Boolean(filters.start_date || filters.end_date)}
+      coverage={context?.coverage}
+      onChange={(start_date, end_date) => setFilters({ start_date, end_date })}
+    />
+  )
+}
+
+/**
+ * Period picker with presets. Controlled: `onChange(null, null)` restores the
+ * backend's default period (the last 30 days of data).
+ */
+export function DateRangePicker({
+  start,
+  end,
+  explicit,
+  coverage,
+  onChange,
+  className,
+}: {
+  start: string | null
+  end: string | null
+  explicit: boolean
+  coverage?: Context["coverage"]
+  onChange: (start: string | null, end: string | null) => void
+  className?: string
+}) {
   const [open, setOpen] = React.useState(false)
-  const start = filters.start_date ?? context?.filters.start_date ?? null
-  const end = filters.end_date ?? context?.filters.end_date ?? null
-  const coverageStart = context?.coverage.start_date
-  const coverageEnd = context?.coverage.end_date
+  const coverageStart = coverage?.start_date
+  const coverageEnd = coverage?.end_date
   const [draft, setDraft] = React.useState<DateRange | undefined>()
 
   const onOpenChange = (next: boolean) => {
@@ -85,7 +113,7 @@ export function DateRangeFilter({ context }: { context?: Context }) {
   }
 
   const apply = (from: Date, to: Date) => {
-    setFilters({ start_date: format(from, "yyyy-MM-dd"), end_date: format(to, "yyyy-MM-dd") })
+    onChange(format(from, "yyyy-MM-dd"), format(to, "yyyy-MM-dd"))
     setOpen(false)
   }
 
@@ -109,7 +137,6 @@ export function DateRangeFilter({ context }: { context?: Context }) {
     start && end
       ? `${format(parseISO(start), "d MMM yyyy")} – ${format(parseISO(end), "d MMM yyyy")}`
       : "Select period"
-  const explicit = Boolean(filters.start_date || filters.end_date)
   const tooLong = draft?.from && draft?.to && differenceInCalendarDays(draft.to, draft.from) >= 366
 
   return (
@@ -118,7 +145,7 @@ export function DateRangeFilter({ context }: { context?: Context }) {
         render={
           <Button
             variant="outline"
-            className={cn("h-9 justify-start bg-card font-medium", explicit && "border-primary/60 bg-primary/5")}
+            className={cn("h-9 justify-start bg-card font-medium", explicit && "border-primary/60 bg-primary/5", className)}
             aria-label="Period"
           />
         }
@@ -141,7 +168,7 @@ export function DateRangeFilter({ context }: { context?: Context }) {
                 size="sm"
                 className="justify-start text-muted-foreground"
                 onClick={() => {
-                  setFilters({ start_date: null, end_date: null })
+                  onChange(null, null)
                   setOpen(false)
                 }}
               >

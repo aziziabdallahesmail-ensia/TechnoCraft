@@ -7,6 +7,7 @@ import { Link, useNavigate } from "react-router"
 import { AnomalyAttention } from "@/components/anomaly-attention"
 import { PageHeader } from "@/components/app-shell"
 import { BreakdownBars, StatusShare, TREND_METRICS, TrendChart, type TrendMetric } from "@/components/charts"
+import { ExportReportButton } from "@/components/export-report-dialog"
 import { FilterBar } from "@/components/filter-bar"
 import { Delta } from "@/components/kpi"
 import { CountUp, GlowCard, Meter, MiniBars, StatTile } from "@/components/motion"
@@ -394,7 +395,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Network overview" description={`How SATIM merchants are doing · ${period}`}>
+      <PageHeader title="Network overview" description={`How SATIM merchants are doing · ${period}`} actions={<ExportReportButton />}>
         <FilterBar context={s?.context} />
       </PageHeader>
       <StaleBanner query={summary} />
