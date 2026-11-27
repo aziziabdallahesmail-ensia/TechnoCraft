@@ -1,0 +1,69 @@
+"""Environment configuration. Connection strings are never included in API responses."""
+
+import os
+import re
+from dataclasses import dataclass
+
+
+class UserError(ValueError):
+    """A safe, application-authored error message suitable for command output."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    api_token: str
+    version: str = "v1"
+    kafka_servers: str = "127.0.0.1:59092"
+    topic_prefix: str = "satim"
+    connect_url: str = "http://127.0.0.1:18083"
+    consumer_group: str = "satim-features-v1"
+    connector_name: str = "satim-postgres"
+    slot_name: str = "satim_backend"
+    publication_name: str = "satim_backend"
+    cdc_database_url: str = ""
+    setup_database_url: str = ""
+    api_database_url: str = ""
+    cors_origins: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        database_url = os.environ.get("DATABASE_URL", "")
+        api_token = os.environ.get("API_TOKEN", "")
+        version = os.environ.get("PREPROCESSING_VERSION", "v1")
+        prefix = os.environ.get("KAFKA_TOPIC_PREFIX", "satim")
+        if not database_url:
+            raise UserError("DATABASE_URL is required")
+        if len(api_token) < 16:
+            raise UserError("API_TOKEN must contain at least 16 characters")
+        if not re.fullmatch(r"v[0-9]+", version):
+            raise UserError("PREPROCESSING_VERSION must be v followed by digits")
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", prefix):
+            raise UserError("KAFKA_TOPIC_PREFIX must be a lowercase identifier")
+        return cls(
+            database_url=database_url,
+            api_token=api_token,
+            version=version,
+            kafka_servers=os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:59092"),
+            topic_prefix=prefix,
+            connect_url=os.environ.get("KAFKA_CONNECT_URL", "http://127.0.0.1:18083"),
+            consumer_group=os.environ.get("KAFKA_CONSUMER_GROUP", f"satim-features-{version}"),
+            connector_name=os.environ.get("DEBEZIUM_CONNECTOR_NAME", "satim-postgres"),
+            slot_name=os.environ.get("DEBEZIUM_SLOT_NAME", "satim_backend"),
+            publication_name=os.environ.get("DEBEZIUM_PUBLICATION_NAME", "satim_backend"),
+            cdc_database_url=os.environ.get("CDC_DATABASE_URL", "") or database_url,
+            setup_database_url=os.environ.get("SETUP_DATABASE_URL", "") or database_url,
+            api_database_url=os.environ.get("API_DATABASE_URL", "") or database_url,
+            cors_origins=tuple(
+                origin.strip()
+                for origin in os.environ.get("CORS_ORIGINS", "").split(",")
+                if origin.strip()
+            ),
+        )
+
+    @property
+    def topics(self) -> list[str]:
+        return [
+            f"{self.topic_prefix}.public.training_transactions",
+            f"{self.topic_prefix}.public.training_labels",
+        ]

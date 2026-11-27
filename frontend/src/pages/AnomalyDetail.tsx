@@ -32,7 +32,7 @@ export default function AnomalyDetail() {
   const maxEv = Math.max(1, ...ev.map(([, v]: any) => v));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button className="btn" onClick={() => nav(-1)}><ArrowLeft size={14} /> Back</button>
         <div className="flex gap-2">
@@ -62,7 +62,7 @@ export default function AnomalyDetail() {
 
       <WhyBanner xai={data.xai} flagged={!!f.flagged} />
 
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid gap-6 xl:grid-cols-3">
         {/* the explanation */}
         <Card className="xl:col-span-2" title={f.flagged ? "Why it was flagged" : "What the data shows (not flagged)"} subtitle="Generated from the computed facts on the right — no free text.">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -81,7 +81,7 @@ export default function AnomalyDetail() {
           )}
         </Card>
 
-        <div className="space-y-4">
+        <div className="space-y-6">
           <Card title="Contributing factors" subtitle="Share of the statistical evidence">
             {f.factors.length === 0 ? <div className="text-sm text-muted">No factor above significance.</div> : (
               <div className="space-y-2.5">
@@ -107,7 +107,7 @@ export default function AnomalyDetail() {
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card title={`${lang === "en" ? f.indicator_en : f.indicator_fr} — 3 weeks before, 1 week after`}
           right={<Legend items={[{ label: "Observed", color: "var(--c-series)" }, { label: "Expected", color: "var(--c-expected)", dashed: true }, { label: "Flagged", color: "var(--c-critical)", dot: true }]} />}>
           <ActivityChart data={series} y="observed" height={230} holidays={meta!.holidays}

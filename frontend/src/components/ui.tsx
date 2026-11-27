@@ -1,9 +1,23 @@
 import clsx from "clsx";
 import {
-  Activity, AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, Ban, CircleCheck, CircleDot, Coins, PauseCircle,
+  Activity, AlertOctagon, Info, AlertTriangle, ArrowDownRight, ArrowUpRight, Ban, CircleCheck, CircleDot, Coins, PauseCircle,
   Repeat, Shuffle, TrendingDown, TrendingUp, Undo2, XCircle,
 } from "lucide-react";
 import type { ReactNode } from "react";
+
+/** Long explanations live behind an ⓘ so the page stays calm; short ones are shown inline. */
+const isLong = (n: ReactNode) => typeof n === "string" && n.length > 70;
+
+export function InfoTip({ children }: { children: ReactNode }) {
+  return (
+    <span className="group relative inline-flex align-middle">
+      <Info size={14} className="text-muted/70 hover:text-ink cursor-help" aria-hidden />
+      <span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-30 mt-2 w-72 -translate-x-1/2 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-normal leading-relaxed text-muted opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+        {children}
+      </span>
+    </span>
+  );
+}
 
 export function Card({ title, subtitle, right, children, className, pad = true }: {
   title?: ReactNode; subtitle?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean;
@@ -11,15 +25,15 @@ export function Card({ title, subtitle, right, children, className, pad = true }
   return (
     <section className={clsx("card", className)}>
       {(title || right) && (
-        <header className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-2">
+        <header className="flex items-start justify-between gap-4 px-5 pt-5 pb-3">
           <div className="min-w-0">
-            {title && <h3 className="text-sm font-semibold">{title}</h3>}
-            {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
+            {title && <h3 className="flex items-center gap-1.5 text-sm font-semibold">{title}{subtitle && isLong(subtitle) && <InfoTip>{subtitle}</InfoTip>}</h3>}
+            {subtitle && !isLong(subtitle) && <p className="text-xs text-muted mt-1">{subtitle}</p>}
           </div>
           {right}
         </header>
       )}
-      <div className={clsx(pad && "px-4 pb-4", !title && pad && "pt-4")}>{children}</div>
+      <div className={clsx(pad && "px-5 pb-5", !title && pad && "pt-5")}>{children}</div>
     </section>
   );
 }
@@ -30,20 +44,20 @@ export function Stat({ label, value, delta, deltaGood = "up", hint, icon }: {
   const hasDelta = delta !== undefined && delta !== null && isFinite(delta);
   const good = hasDelta && ((delta! >= 0 && deltaGood === "up") || (delta! < 0 && deltaGood === "down"));
   return (
-    <div className="card px-4 py-3.5">
+    <div className="card px-5 py-4">
       <div className="flex items-center justify-between text-xs font-medium text-muted">
         <span>{label}</span>
         {icon}
       </div>
-      <div className="mt-1.5 text-2xl font-semibold tracking-tight">{value}</div>
-      <div className="mt-1 flex items-center gap-2 text-xs">
+      <div className="mt-2 text-2xl font-semibold tracking-tight tnum">{value}</div>
+      <div className="mt-1.5 flex min-w-0 items-center gap-2 text-xs" title={typeof hint === "string" ? hint : undefined}>
         {hasDelta && (
           <span className={clsx("inline-flex items-center gap-0.5 font-medium", good ? "text-good" : "text-crit")}>
             {delta! >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
             {(Math.abs(delta!) * 100).toFixed(1)}%
           </span>
         )}
-        {hint && <span className="text-muted">{hint}</span>}
+        {hint && <span className="truncate text-muted">{hint}</span>}
       </div>
     </div>
   );
@@ -147,10 +161,10 @@ export function ErrorBox({ error }: { error: string }) {
 
 export function PageHeader({ title, subtitle, right }: { title: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-sm text-muted mt-0.5">{subtitle}</p>}
+        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">{title}{subtitle && isLong(subtitle) && <InfoTip>{subtitle}</InfoTip>}</h1>
+        {subtitle && !isLong(subtitle) && <p className="text-sm text-muted mt-1">{subtitle}</p>}
       </div>
       {right}
     </div>

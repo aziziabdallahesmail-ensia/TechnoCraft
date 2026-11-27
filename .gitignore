@@ -1,12 +1,33 @@
+.env
+.env.*
+!.env.example
 .venv/
+.venv-backend/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
-frontend/node_modules/
+.ruff_cache/
+.runtime/
+.coverage
+dist/
+*.egg-info/
+node_modules/
 frontend/dist/
-artifacts/*.sqlite
-.DS_Store
-# official data is not versioned (team convention) — place the 4 CSVs in data/
-data/*.csv
-docs/*.pdf
-artifacts/merchant_day_scores.csv
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Python environments
+.venv/
+venv/
+__pycache__/
+
+# Environment secrets
+.env
+**/.env
+
+# Build outputs
+.next/
+dist/
+build/

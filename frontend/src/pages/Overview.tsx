@@ -23,7 +23,7 @@ export default function Overview() {
   (an.data || []).forEach((a) => (bySignal[a.signal_label] = (bySignal[a.signal_label] || 0) + 1));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* 1 — the situation in one sentence */}
       <div className={`card flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${open.length ? "border-crit/40" : "border-good/40"}`}>
         <div className="flex items-center gap-3">
@@ -45,7 +45,7 @@ export default function Overview() {
 
       {/* 2 — KPIs */}
       {!c ? <Loading /> : (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
           <Stat label="Transactions" value={fmt.int(c.transactions)} delta={k.data.delta.transactions} hint="vs previous period" icon={<Receipt size={14} />} />
           <Stat label="Accepted value" value={fmt.dzd(c.value)} delta={k.data.delta.value} hint="vs previous period" icon={<Coins size={14} />} />
           <Stat label="Rejection rate" value={fmt.pct(c.rejection_rate)} delta={k.data.delta.rejection_rate} deltaGood="down" hint="vs previous period" icon={<Ban size={14} />} />
@@ -55,7 +55,7 @@ export default function Overview() {
       )}
 
       {/* 3 — trend + priorities */}
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2" title="Network activity vs expected"
           subtitle="Expected = sum of each merchant's own baseline (weekday & holiday adjusted). Red markers: days with anomalies — click to drill down."
           right={<Legend items={[{ label: "Observed", color: "var(--c-series)" }, { label: "Expected", color: "var(--c-expected)", dashed: true }, { label: "Anomaly day", color: "var(--c-critical)", dot: true }]} />}>
@@ -89,7 +89,7 @@ export default function Overview() {
         {h.data ? <Heatmap rows={h.data} holidays={meta?.holidays} onCell={(m, d) => nav(`/anomaly/${m}/${d}`)} /> : <Loading />}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Rejection rate by payment channel" subtitle="Selected period">
           {ch.data ? <HBar items={ch.data.filter((x) => x.transactions > 20).map((x) => ({ label: x.key, value: x.rejection_rate, sub: `${fmt.int(x.transactions)} payments · ${fmt.dzd(x.value)}` }))} fmtV={(v) => fmt.pct(v)} /> : <Loading />}
         </Card>

@@ -1,0 +1,141 @@
+"""Authenticated monitoring, operational status, and feature retrieval API."""
+
+from contextlib import asynccontextmanager
+from functools import lru_cache
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from .analytics import AnalyticsDatabase
+from .auth import authentication
+from .config import Settings
+from .db import Store
+from .feature_store import Features
+from .routes import monitoring_router
+
+
+def create_app(
+    settings: Settings | None = None, *, store=None, features=None, analytics_db=None
+) -> FastAPI:
+    settings = settings or Settings.from_env()
+    own_store = store is None
+    dsn = settings.api_database_url or (
+        store.pool.conninfo if store is not None else settings.database_url
+    )
+    database = store or Store(dsn)
+    own_analytics = analytics_db is None
+    analytics_database = analytics_db or AnalyticsDatabase(dsn)
+    feature_client = features
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if own_store:
+            database.open()
+        try:
+            yield
+        finally:
+            if own_analytics:
+                analytics_database.close()
+            if own_store:
+                database.close()
+
+    @lru_cache(maxsize=1)
+    def get_features():
+        return feature_client or Features(dsn, database.artifact(settings.version))
+
+    app = FastAPI(
+        title="SATIM Monitoring Backend",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    authenticate = authentication(settings)
+    app.include_router(monitoring_router(settings, analytics_database, authenticate))
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request, exc):
+        return JSONResponse(status_code=503, content={"detail": "Monitoring data unavailable"})
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request, exc):
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+    @app.get("/healthz")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/pipeline/status", dependencies=[Depends(authenticate)])
+    def status():
+        try:
+            result = database.status(settings.version)
+            from .monitoring import kafka_lag, replication_slot
+
+            result["consumer_lag"] = kafka_lag(settings)
+            result["replication_slot"] = replication_slot(database, settings.slot_name)
+            import httpx
+
+            try:
+                response = httpx.get(
+                    f"{settings.connect_url}/connectors/{settings.connector_name}/status", timeout=2
+                )
+                response.raise_for_status()
+                payload = response.json()
+                result["connector"] = {
+                    "state": payload.get("connector", {}).get("state"),
+                    "tasks": [
+                        {"id": task["id"], "state": task["state"]}
+                        for task in payload.get("tasks", [])
+                    ],
+                }
+            except Exception:
+                result["connector"] = {"state": "unavailable"}
+            accounted = sum(result["records"].values())
+            result["unprocessed_source_transactions"] = max(
+                0, result["source_transactions"] - accounted
+            )
+            result["backfill_state"] = (
+                "caught_up"
+                if accounted == result["source_transactions"]
+                and result["ingested_labels"] == result["source_labels"]
+                and not result["pending_publications"]
+                else "catching_up"
+            )
+            return result
+        except Exception:
+            raise HTTPException(status_code=503, detail="Pipeline status unavailable") from None
+
+    @app.get("/features/schema", dependencies=[Depends(authenticate)])
+    def schema():
+        try:
+            return database.artifact(settings.version).schema()
+        except Exception:
+            raise HTTPException(status_code=503, detail="Feature schema unavailable") from None
+
+    @app.get("/transactions/{transaction_id}/features", dependencies=[Depends(authenticate)])
+    def transaction(transaction_id: int):
+        try:
+            result = database.transaction_result(settings.version, transaction_id)
+            if result is None:
+                raise HTTPException(status_code=404, detail="Transaction not processed")
+            result["version"] = settings.version
+            result["features"] = None
+            if result["published_at"]:
+                result["features"] = get_features().online(result["canonical_id"])
+            return result
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=503, detail="Feature retrieval unavailable") from None
+
+    return app

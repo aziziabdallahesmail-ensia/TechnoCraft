@@ -11,16 +11,35 @@ export function qs(params: Record<string, any>) {
   return s ? `?${s}` : "";
 }
 
-export async function get<T = any>(path: string, params: Record<string, any> = {}): Promise<T> {
-  const r = await fetch(`/api${path}${qs(params)}`);
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+// TechnoCraft backend: nginx (Docker) and Vite (dev) proxy /api/* to the FastAPI service
+// and attach the backend API token themselves, so the browser never handles it.
+export const API_BASE = `${(import.meta as any).env?.VITE_API_BASE ?? "/api"}/console`;
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const r = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { Accept: "application/json", ...(init.headers || {}) },
+  });
+  if (r.status === 401) {
+    throw new Error("401 The backend rejected the API token configured on the proxy (API_TOKEN in .env).");
+  }
+  if (!r.ok) {
+    let detail = await r.text();
+    try {
+      const j = JSON.parse(detail);
+      detail = typeof j.detail === "string" ? j.detail : j.detail?.message ?? detail;
+    } catch { /* keep text */ }
+    throw new Error(`${r.status} ${detail}`);
+  }
   return r.json();
 }
 
+export async function get<T = any>(path: string, params: Record<string, any> = {}): Promise<T> {
+  return request<T>(`${path}${qs(params)}`);
+}
+
 export async function post<T = any>(path: string, body: any): Promise<T> {
-  const r = await fetch(`/api${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
-  return r.json();
+  return request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
 /** Small data hook: refetches whenever `deps` change. */

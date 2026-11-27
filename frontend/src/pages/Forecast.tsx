@@ -46,24 +46,26 @@ export default function Forecast() {
   const [merchant, setMerchant] = useState(sp.get("merchant") || "");
   const [target, setTarget] = useState("n_tx");
   const [day, setDay] = useState(0);
-  const { data } = useApi("/forecast", { merchant, target });
+  const { data, error } = useApi("/forecast", { merchant, target });
   const alerts = useApi<any[]>("/forecast/alerts");
   const mt = data?.metrics || {};
   return (
-    <div className="space-y-4">
-      <PageHeader title="Look ahead — 7-day forecast" subtitle="Global LightGBM quantile model (P10/P50/P90), conformal-calibrated intervals, trained on normal days only and backtested on rolling origins."
+    <div className="space-y-6">
+      <PageHeader title="Look ahead — 7-day forecast" subtitle={`Model: ${mt.model || "…"} (selected by the benchmark notebooks), P10/P50/P90 with conformal-calibrated intervals, trained on normal days only and backtested on rolling origins.`}
         right={<div className="flex gap-2">
           <select className="input text-xs" value={merchant} onChange={(e) => setMerchant(e.target.value)} aria-label="Scope"><option value="">Whole network</option>{meta!.merchants.map((m) => <option key={m.id}>{m.id}</option>)}</select>
           <select className="input text-xs" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target"><option value="n_tx">Transactions</option><option value="amt_acc">Accepted value</option></select>
         </div>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="TEST error (WAPE)" value={fmt.pct(mt.wape_model)} hint={`naive same-weekday: ${fmt.pct(mt.wape_seasonal_naive)} · train backtest ${fmt.pct(mt.train_backtest?.wape_model)}`} />
-        <Stat label="TEST improvement vs naive" value={fmt.pct(mt.improvement_vs_naive, 0)} hint={`${mt.points ?? ""} merchant-days, ${mt.date_from ?? ""} → ${mt.date_to ?? ""}`} />
-        <Stat label="TEST 80% interval coverage" value={fmt.pct(mt.coverage80_calibrated, 0)} hint={`raw ${fmt.pct(mt.coverage80_raw, 0)} → conformal (margin fitted on train folds)`} />
-        <Stat label="TEST network-level WAPE" value={fmt.pct(mt.network_wape_model)} hint={`naive ${fmt.pct(mt.network_wape_naive)}`} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label="Forecast error" value={fmt.pct(mt.wape_model)} hint={`simple guess: ${fmt.pct(mt.wape_seasonal_naive)}`} />
+        <Stat label="Better than simple guess" value={fmt.pct(mt.improvement_vs_naive, 0)} hint="same weekday last week" />
+        <Stat label="Inside the 80% range" value={fmt.pct(mt.coverage80_calibrated, 0)} hint="target: 80%" />
+        <Stat label="Whole-network error" value={fmt.pct(mt.network_wape_model)} hint={`simple guess: ${fmt.pct(mt.network_wape_naive)}`} />
       </div>
-      <Card title={`${merchant || "Network"} — ${target === "n_tx" ? "transactions" : "accepted value"}: last 4 weeks and next 7 days`} subtitle={`Forecast origin ${data?.origin || ""}`}>
-        {data ? <ForecastChart fc={data} /> : <Loading />}
+      <Card title={`${merchant || "Network"} · ${target === "n_tx" ? "transactions" : "accepted value"}`} subtitle={data?.origin ? `Last 4 weeks and next 7 days, from ${data.origin}` : undefined}>
+        {data ? <ForecastChart fc={data} /> : error ? (
+          <div className="py-10 text-center text-sm text-muted">No forecast available yet. Run the full AI pipeline, then rebuild the backend.</div>
+        ) : <Loading />}
       </Card>
       {merchant && data?.forecast?.[day]?.shap && (() => {
         const p = data.forecast[day];
@@ -77,14 +79,13 @@ export default function Forecast() {
           </Card>
         );
       })()}
-      {!merchant && <div className="text-xs text-muted">Select a merchant to see the SHAP explanation of each forecast day.</div>}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="Look-ahead alerts" subtitle="Expected drop (P50 < 65% of usual level) or capacity peak (P90 > 180%)">
-          {!alerts.data ? <Loading /> : alerts.data.length === 0 ? <div className="text-sm text-muted">No expected drop or capacity peak in the next 7 days — no public holiday ahead and no merchant trending out of range.</div> : (
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card title="Upcoming alerts" subtitle="Flags an expected drop (median forecast below 65% of the usual level) or a capacity peak (high forecast above 180%).">
+          {!alerts.data ? <Loading /> : alerts.data.length === 0 ? <div className="text-sm text-muted">Nothing unusual expected in the next 7 days.</div> : (
             <ul className="space-y-1 text-sm">{alerts.data.map((a) => <li key={a.merchant_id + a.date}>{a.date} · <b>{a.merchant_id}</b> · {a.alert} (P50 {a.p50} vs usual {a.level})</li>)}</ul>
           )}
         </Card>
-        <Card title="What drives the forecast — global" subtitle="Mean |SHAP| of the P50 model (exact TreeSHAP, LightGBM pred_contrib)">
+        <Card title="What drives the forecast" subtitle="Average SHAP contribution of each input, from the LightGBM explainer model fitted alongside the forecaster. Pick a merchant above to explain each forecast day.">
           {data && <ImportanceBars items={Object.entries(data.importance).map(([k, v]) => ({ label: k, v })).sort((a: any, b: any) => b.v - a.v)} valueKey="v" fmtV={(v) => v.toFixed(3)} />}
         </Card>
       </div>

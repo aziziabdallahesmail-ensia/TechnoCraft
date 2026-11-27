@@ -1,125 +1,190 @@
-# Technical documentation (D4)
+# Backend architecture and operations
 
-## 1. System architecture
+## Components and ownership
 
+| Component | Responsibility |
+| --- | --- |
+| Docker PostgreSQL `public.training_transactions` | Immutable source records, including their original imperfections |
+| Docker PostgreSQL `public.training_labels` | Merchant-day targets, independent of transaction arrivals |
+| Debezium / Kafka Connect | Initial consistent snapshot, committed source changes, source offsets |
+| Kafka | Seven-day retained source log; one partition per source topic in this deployment |
+| Python consumer | Validation, deduplication, transformation, publication, manual offset commits |
+| `pipeline` schema | Frozen preprocessing artifacts, canonical records, aliases, labels, event ledger, worker state |
+| `feast_offline` schema | Versioned historical feature rows |
+| `feast_online` schema | Feast-managed online feature values |
+| `feast_registry` schema | Feast SQL registry and feature definitions |
+| Web console (`frontend/`, nginx) | Operator UI; serves the React build and proxies `/api/*` to FastAPI on the private Compose network |
+| FastAPI | Authenticated monitoring, merchant/transaction browsing, operational status and feature reads |
+| SQLModel / Pydantic | Read-only monitoring queries over private pipeline tables and validated API contracts |
+
+Source capture is allowlisted to the two public source tables, `pipeline.cdc_heartbeat`,
+and `pipeline.debezium_signal`. Consumer subscriptions include only the two source
+topics. Writing cleaned records or Feast values cannot cause another source event.
+The publication and slot have their own names, scoped to this application.
+
+## Local database and startup
+
+Docker PostgreSQL is the default source and storage for pipeline state and all
+Feast schemas. `postgres` starts with `wal_level=logical`, ten replication slots,
+and ten WAL senders. PostgreSQL and Kafka retain data in separate named volumes.
+Ports bind to localhost; internal service communication uses the private Compose
+network and does not require internet IPv6.
+
+Host `.env` connection strings use `127.0.0.1:55432/technocraft`. Compose application
+services use `DOCKER_DATABASE_URL` at `postgres:5432/technocraft`, including the
+replication connector. The configured PostgreSQL password is initialized once per
+volume. No Supabase credentials or remote identity configuration are required.
+
+Startup is PostgreSQL/Kafka → healthy Connect → one-shot `initialize` → API/worker → web console (after the API is healthy).
+Initialization creates the schema and publication, loads official training CSVs
+only into an empty source table, fits or reuses the immutable artifact, initializes
+Feast, and registers the connector. Repeated initialization preserves data and
+artifact definitions. The worker consumes the connector snapshot, then live inserts.
+API liveness can precede completion of that initial backfill; inspect pipeline
+status for readiness.
+
+## Monitoring API
+
+The operator-facing API is documented in [backend-api.md](backend-api.md). SQLModel
+queries use read-only repeatable-read snapshots and do not create tables on HTTP
+startup. The private `API_TOKEN` authenticates requests locally in constant time.
+The HTTP service no longer depends on a hosted identity provider.
+
+Anomaly/explanation interfaces serve the results of the AI engine in
+`backend/src/technocraft_backend/ml/` (imported from the satim2 work). The engine
+writes merchant-day scores, incidents, and model selection to `backend/artifacts/`
+and the submission to `backend/outputs/y_pred_anomalies.csv`; `anomaly_results.py`
+reads those files only. Anomaly routes never query the database or reinterpret
+training labels as results. See [models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
+[models/MODEL_REPORT.md](models/MODEL_REPORT.md) for the engine itself.
+
+## Preprocessing contract
+
+Artifact fitting reads only `source_split='train'` from the database, excludes exact
+duplicate/invalid records, and freezes the global median of observed finite amounts.
+It also freezes sorted category vocabularies and an ordered feature schema. A saved
+artifact version cannot be overwritten with a different checksum. Validation/model
+experiments must fit artifacts within their training split rather than reusing an
+artifact fitted on their validation period.
+
+Processing retains negative/zero/large amounts, imputes missing amounts with the
+frozen median, normalizes category text with NFC and trimming, and handles missing
+and unknown categories explicitly. Quality flags stay metadata. Invalid required
+fields or nonfinite amounts are quarantined. Exact-repeat fingerprints use the
+original seven transaction fields before imputation; source rows remain unchanged.
+The first processed member of a fingerprint group establishes its persisted
+canonical transaction ID. Replays of the retained source log preserve that mapping.
+
+The three categorical fields produce 22 one-hot indicators with the current training
+vocabulary. Five calendar features are extracted: day of month, month, hour, minute,
+second. Amount is passed through as the 28th numeric feature. Identifiers and labels
+are not encoded into the feature vector. Unknown merchants need no vocabulary entry.
+
+Some existing legacy imports omit `masked_pan` and the generated day column. Setup
+adds the day projection without restoring card data. Card-free inputs use a null
+card component in the fingerprint and carry `card_identifier_unavailable` metadata;
+all six operational fields remain required. When a card identifier is supplied it
+continues to distinguish otherwise identical rows. The official dataset retains
+24,429 distinct records under either representation. If source identifier
+availability changes, use a new preprocessing version rather than mixing identity
+conventions in an existing processed version.
+
+The source `transaction_date` is a PostgreSQL timestamp without timezone. Debezium's
+MicroTimestamp integer represents that **wall clock**, not its actual UTC instant.
+The decoder reconstructs the naive wall clock, localizes to Africa/Algiers, and only
+then converts to UTC. Calendar features and label dates retain Algerian local time.
+
+## Delivery and recovery
+
+For each consumed batch, one PostgreSQL transaction persists canonical records,
+source-to-canonical aliases, historical features, label records, and event outcomes.
+Only finite/schema-valid feature values reach the store. After that transaction
+commits, the worker publishes pending canonical feature rows using Feast PushSource
+with `PushMode.ONLINE`, then records successful publication. Kafka offsets are
+committed synchronously only after the entire batch reaches a terminal outcome.
+
+Failure after the historical commit or online publication can cause redelivery.
+Source/version keys, fingerprint uniqueness, and deterministic feature values make
+these repetitions safe. There is no distributed exactly-once claim across Kafka,
+PostgreSQL, and Feast. Invalid data is recorded with safe reason codes; it does not
+block later valid records. Infrastructure failures keep offsets uncommitted and use
+bounded exponential retry delays while maintaining Kafka polling.
+
+One worker holds a PostgreSQL session advisory lock for the writer role; another
+writer cannot start concurrently. A lost lock connection terminates the worker.
+Source processing is insert-only (`r` snapshots and `c` creates). Unexpected updates
+and deletes produce explicit quarantined events for review; correction propagation
+is a later feature. Kafka tombstones are ignored.
+
+### Restart
+
+Restart the affected Compose service. Keep Kafka volumes, connector offsets, and the
+replication slot. `snapshot.mode=initial` resumes its existing position rather than
+resnapshotting on each restart. A consumer detects a committed offset that precedes
+Kafka's earliest retained offset and stops rather than silently skipping the gap.
+
+### Replay and new versions
+
+Stop the normal worker before starting another writer. To replay retained records:
+
+```bash
+docker compose stop worker
+docker compose run --rm worker uv run --frozen --no-dev technocraft replay --group satim-replay-001
 ```
- data/X_train, X_test, y_train, template (CSV)
-        │
-        ▼
-┌───────────────────────────── backend (Python, FastAPI) ─────────────────────────────┐
-│ pipeline/cleaning.py   dedup · invalid rows · sign errors · imputation · PAN → token │
-│ pipeline/features.py   merchant-day grid (onboarding → last day), counts, value,     │
-│                        statuses, hourly profile, channel mix                          │
-│ pipeline/detector.py   online robust baseline + per-signal evidence (−log10 p)        │
-│                        single-day and 2–4-day windows                                 │
-│ pipeline/systemic.py   network layer: channel/category incidents + hour-window scan   │
-│ pipeline/model.py      Isolation Forest support · fusion → score · hysteresis →       │
-│                        episodes · type · criticality                                  │
-│ pipeline/explain.py    facts → EN/FR text · independent verification                  │
-│ pipeline/run.py        orchestration → outputs/y_pred_anomalies.csv + artifacts/      │
-│ pipeline/evaluation.py validation · alternatives · ablations → MODEL_REPORT.md        │
-│ extensions/forecast.py E1 LightGBM quantile + conformal + backtest                    │
-│ extensions/assistant.py E2 on-prem semantic parser → read-only tools                  │
-│ extensions/triage.py   E3 incident grouping · strict priority · as-of replay          │
-│ extensions/brief.py    E4 grounded merchant brief for acquiring banks                 │
-│ store.py               analytical queries (KPIs, series, breakdowns, heatmaps…)       │
-│ main.py                REST API (/api/*) + serves the built SPA                       │
-│ SQLite (artifacts/operator_actions.sqlite)  operator actions only — raw data immutable │
-└──────────────────────────────────────────────────────────────────────────────────────┘
-        │  JSON over HTTP (same origin)
-        ▼
-┌──────────── frontend (React 18 + TypeScript + Vite + Tailwind + Recharts) ────────────┐
-│ Overview · Triage · Anomalies · Explanation · Merchants · Transactions · Root cause · │
-│ Look ahead · Model lab · Bank brief (print) · Assistant drawer                        │
-└───────────────────────────────────────────────────────────────────────────────────────┘
+
+Use a new group name for a new replay. Replaying the same preprocessing version
+does not increase canonical record counts. Stop that replay when status shows zero
+lag, then restart the normal worker. Its original offsets are unchanged.
+
+For changed preprocessing, choose a new `PREPROCESSING_VERSION` and consumer group,
+run `fit` and `feast-apply` using the new version, and start its consumer. Each version
+has an independent historical table, Feast view/service, and processing ledger.
+
+If retained Kafka records do not cover the required history, request an incremental
+source snapshot **after the consumer for the target version is active**:
+
+```bash
+docker compose run --rm backend uv run --frozen --no-dev technocraft snapshot --confirm
 ```
 
-**Runtime flow.** At startup `Store()` calls `run_pipeline()`, about 8 s on a laptop. This recomputes every metric from the CSVs and writes the submission. The API then answers from memory in under 50 ms per call. `POST /api/pipeline/rerun` recomputes on demand.
+This writes a Debezium `execute-snapshot` signal; Debezium re-emits current source
+rows. It preserves the existing slot and connector offsets. Snapshot records for an
+already completed version remain idempotent. This rebuild covers the current state
+of the append-only source, not a reconstruction of deleted historical values.
 
-## 2. Module interactions
+### Publication repair
 
-| Producer | Consumer | Contract |
-|---|---|---|
-| cleaning | features, store | cleaned transactions (no PAN; `card_token`, `amount_valid`, `amount_sign_fixed`) |
-| features | detector | one row per merchant-day, explicit zero rows for silent days |
-| detector | systemic, model | expected values + evidence columns `e_*`, `w_*` |
-| systemic | model, triage, explain, rootcause | incidents list + member table (merchant, date, evidence) |
-| model | explain, triage, forecast, store | `anomaly_score`, `is_anomaly`, `episode_id`, `signal`, `criticality`, `health` |
-| explain | store/API, triage, brief, assistant | `facts` dict (numbers) + rendered text; `verify_facts` |
-| forecast | store/API, brief, assistant | P10/P50/P90 per merchant-day, network band, backtest metrics |
+Ordinary failed publications resume automatically from pending historical rows.
+If an operator deliberately clears Feast online tables while keeping the processing
+ledger, repopulate from historical features using Feast materialization before
+resuming service. Do not treat a completed processing ledger as a signal to erase
+online storage.
 
-## 3. Stack and justification
+## Monitoring and access
 
-| Choice | Why | Alternative considered |
-|---|---|---|
-| **Python + pandas/scipy/scikit-learn/LightGBM** | The statistical tests (NB, beta-binomial), Isolation Forest and quantile GBMs are all native; one language from data to API. | R or Spark: unnecessary at 33k rows. |
-| **FastAPI** | Typed REST, automatic OpenAPI docs at `/docs`, serves the SPA, so there is one process to boot for the audit. | Django: heavier. Flask: no typing or docs. |
-| **In-memory store + CSV/JSON artifacts** | 2.6k merchant-days fit in memory, every number is recomputed at boot (reproducibility), and there is no DB server to install. | PostgreSQL / DuckDB: worth it at production scale; the `Store` interface isolates the swap. |
-| **SQLite for operator actions** | Durable, zero-install, and kept separate from raw data ("reflect recovery without mutating raw data"). | Writing back into data: forbidden by design. |
-| **React + TypeScript + Vite + Tailwind + Recharts** | Fast to build an interactive, accessible dashboard; type-safe; one static bundle served by the backend. | Streamlit / Dash: quicker but limited UX and navigation. |
-| **No external LLM** for the assistant | Algerian data-residency and banking-secrecy constraints; deterministic and testable; zero hallucination of numbers. | Cloud LLM API: rejected (data leaves the premises). An on-prem LLM could later be added for phrasing only. |
+`GET /pipeline/status` returns connector/task states without error traces, consumer
+lag by partition, earliest/committed/latest offsets, replication-slot activity and
+retained WAL bytes, source/processed totals, pending publications, worker heartbeats,
+and recent non-snapshot processing p95 latency. Backfill status is derived from
+accounted source rows and ingested label counts. Compare heartbeat age to distinguish
+a caught-up but stopped worker from an actively processing one.
 
-Tested versions: Python 3.11.5, pandas 2.2.2, numpy 2.0.0, scipy 1.17.1, scikit-learn 1.8.0, LightGBM 4.7.0, FastAPI 0.165.0, uvicorn 0.54.0; Node 20.19, React 18.3.1, Vite 5.4.8.
+Watch lag and retained WAL while the connector is disconnected. A lost replication
+slot or discarded WAL requires an explicit snapshot/recovery decision; do not drop
+slots as a routine restart procedure. Capture only the intended tables and size WAL
+retention for the actual write rate and outage tolerance.
 
-## 4. Key algorithms
+Masked card identifiers are present only in restricted source records and raw CDC
+topics, where exact-repeat comparison needs them. They are absent from cleaned
+tables, feature tables, API responses, and application logs. Kafka/Connect endpoints
+are restricted to the local Docker network/loopback in this development setup.
+Protect those interfaces, the retained Kafka volume, and the replication credentials
+when deploying elsewhere. Do not expose internal schemas through the Data API.
 
-### 4.1 Baseline ("what is normal")
-- `level` = median over the merchant's last ≤ 28 **normal** days of `count / weekday_factor`.
-- **Contamination gate:** a day whose evidence is ≥ 4 does not enter future baselines.
-- **Weekday factors** are estimated per category on normal training days, shrunk towards the network profile (k = 20). The Algerian weekend (Fri–Sat) is about +11%.
-- **Holiday factor:** on a calendar holiday, `median(obs / expected)` over other merchants of the same category that day. Shops drop to about 20%, restaurants are unchanged, and the model learns this the same day.
-- **Cold start:** the merchant's short history is blended with the category peers' median (3 pseudo-days). The opening threshold is +12 during the first days.
-- **Warm-up:** the first days of the dataset use the merchant's first 14 days.
+## References
 
-### 4.2 Evidence (−log10 p, capped at 15)
-
-| Signal | Test |
-|---|---|
-| Drop / interruption / surge | Negative-binomial (α estimated on training normal days) |
-| Rejections | Beta-binomial (κ = 80) vs the merchant's smoothed rate; also per channel, Bonferroni-penalised |
-| Cancellations / refunds | Beta-binomial |
-| Value surge | `min(z_total_value, z_trimmed_ticket)`, so one huge payment cannot trigger it alone |
-| Channel mix | G-test (down-weighted ×0.5) |
-| Drift | Last-7-day mean vs the 15–56-day-old level; requires the current day to be low too |
-| Multi-day | Pooled 2–4-day windows; every day must deviate in the same direction (no bleeding into recovery days) |
-
-### 4.3 Network layer
-- For each channel-day, a beta-binomial test with κ = 400.
-- If the evidence is ≥ 8, an exact Kulldorff-style likelihood-ratio scan over all hour windows [h1, h2] localises the incident.
-- **Members** are merchants with ≥ 2 rejections in the window, or 100% of their window payments rejected.
-- A member's evidence is `min(network, own + 2)`.
-
-### 4.4 Decision
-- `score = 100·(1 − e^(−E/5))` where `E = max(evidence) + 0.15·max(0, second − 1.3)`.
-- Open at 60, extend adjacent same-family days at 42.
-- Criticality bands: Critical ≥ 90, High ≥ 78, Medium ≥ 60.
-- Type is the strongest evidence; a drop becomes an **interruption** if the day has 0 transactions or ≤ 10% of expected.
-
-### 4.5 Forecast (E1)
-- A global LightGBM quantile model (0.1/0.5/0.9) is trained on `log1p(y) − log1p(level)` for direct horizons 1–7.
-- Features: weekday, weekend, holiday, same-weekday lag, 7-day mean, 28-day median, trend, zero days, age, category, 7-day rejection rate.
-- Training uses normal days only.
-- Rolling-origin backtest (4 origins). Split-conformal widening brings 80% coverage from 0.71 to 0.80.
-- Error: WAPE 0.25 vs 0.33 for same-weekday-last-week.
-
-### 4.6 Triage (E3)
-- `priority = 35·impact + 25·urgency + 20·confidence + 10·breadth + 10·actionability`.
-  - impact: log-scaled DZD
-  - urgency: ongoing / recovering / resolved × duration
-  - confidence: 1 − 10^(−E/2)
-- Systemic merchant-days are merged into one network incident.
-- Strict rank with a deterministic tie-break. `as_of` recomputes the queue from data up to that date.
-
-## 5. Quality and safety guarantees (automated, `backend/tests/`)
-
-| Test | Guarantee |
-|---|---|
-| `test_submission_matches_template` | 711 rows, same keys and order, binary flag, continuous score |
-| `test_pipeline_is_deterministic` | two independent runs produce the same SHA-256 |
-| `test_every_explanation_is_grounded` | every number in every explanation is recomputed from raw records |
-| `test_no_forbidden_wording_in_outputs/source` | prohibited wording appears nowhere (EN/FR/AR) |
-| `test_card_numbers_never_exposed` | no masked PAN pattern in any API payload |
-| `test_assistant_refusals` | out-of-scope, card-data and prohibited-wording questions are refused |
-| `test_public_holiday_handled` | holiday measured and not flagged |
-| `test_new_merchant_cold_start` | onboarded merchants use the cold-start baseline |
-| `test_api_smoke` | every endpoint answers; explanations verify |
+- [PostgreSQL logical replication configuration](https://www.postgresql.org/docs/16/logical-replication-config.html)
+- [Debezium PostgreSQL connector](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)
+- [Feast PostgreSQL offline store](https://docs.feast.dev/reference/offline-stores/postgres)
+- [Feast PostgreSQL online store](https://docs.feast.dev/reference/online-stores/postgres)
+- [Feast PushSource](https://docs.feast.dev/reference/data-sources/push)

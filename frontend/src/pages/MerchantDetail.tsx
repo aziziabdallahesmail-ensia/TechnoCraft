@@ -26,7 +26,7 @@ export default function MerchantDetail() {
   const maxH = Math.max(1, ...hm.values.flat());
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader title={<span className="flex items-center gap-3"><HealthRing value={data.health} /> {data.merchant_id}</span>}
         subtitle={<>{data.category} · onboarded {data.onboarded} · baseline: {data.baseline_mode.replace("_", " ")}</>}
         right={<div className="flex gap-2">
@@ -34,7 +34,7 @@ export default function MerchantDetail() {
           <Link className="btn" to={`/transactions?merchant=${id}`}><Receipt size={14} /> Transactions</Link>
           <Link className="btn-primary" to={`/brief/${id}`}><FileText size={14} /> Bank brief</Link>
         </div>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Transactions (all period)" value={fmt.int(data.kpis.transactions)} />
         <Stat label="Accepted value" value={fmt.dzd(data.kpis.value)} />
         <Stat label="Rejection rate" value={fmt.pct(data.kpis.rejection_rate)} />
@@ -46,7 +46,7 @@ export default function MerchantDetail() {
           onPick={(r) => nav(`/anomaly/${id}/${r.date}`)} height={280} />
         <div className="mt-2"><Legend items={[{ label: "Observed", color: "var(--c-series)" }, { label: "Expected", color: "var(--c-expected)", dashed: true }, { label: "Anomaly", color: "var(--c-critical)", dot: true }]} /></div>
       </Card>
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid gap-6 xl:grid-cols-3">
         <Card title="Episodes" pad={false} className="xl:col-span-2">
           {data.episodes.length === 0 ? <div className="p-4 text-sm text-muted">No anomaly episode.</div> : (
             <table className="w-full"><thead><tr className="border-b border-line"><th className="th">Period</th><th className="th">Signal</th><th className="th">Days</th><th className="th">Peak score</th><th className="th">Criticality</th><th /></tr></thead>
@@ -62,7 +62,7 @@ export default function MerchantDetail() {
           <HBar items={data.channels.map((c: any) => ({ label: c.key, value: c.transactions, sub: `rejection ${fmt.pct(c.rejection_rate)}` }))} fmtV={fmt.int} />
         </Card>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Hour × day activity" subtitle="Darker = more payments; empty rows reveal interruptions">
           <div className="overflow-x-auto">
             <div className="grid gap-px" style={{ gridTemplateColumns: `70px repeat(24, minmax(10px, 1fr))` }}>

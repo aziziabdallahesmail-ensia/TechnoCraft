@@ -22,7 +22,7 @@ export default function NetworkPage() {
   if (!data) return <Loading />;
   const cr = data.channel_rejection, cv = data.category_volume, hh = data.channel_hour_worst_day;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader title="Cross-merchant root cause" subtitle="Detects incidents shared by many merchants (channel, gateway, category) and separates them from calendar effects such as public holidays." />
       <Card title="Network incidents detected" subtitle="Beta-binomial test per channel-day + exact scan for the hour window">
         {data.systemic.length === 0 ? <Empty>No network incident in the period.</Empty> : data.systemic.map((s: any) => (
@@ -51,7 +51,7 @@ export default function NetworkPage() {
           </div>
         ))}
       </Card>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Rejection rate — channel × day" subtitle="Darker red = higher rejection rate. A full vertical stripe = network-wide; a single cell = local.">
           <Grid rows={cr.channels} cols={cr.dates} values={cr.channels.map((_: any, i: number) => cr.values.map((r: any) => r[i]))} color={seqRed} fmtV={(v) => fmt.pct(v)} holidays={meta!.holidays} />
         </Card>

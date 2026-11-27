@@ -35,7 +35,7 @@ export default function Triage() {
     <div>
       <PageHeader title="Triage queue — what first"
         subtitle="Simultaneous anomalies sharing a root cause are merged into one incident, then ranked strictly by impact, urgency, confidence, breadth and actionability." />
-      <Card className="mb-4" title={<span className="flex items-center gap-2"><History size={15} /> Replay — queue as of {fmt.dayLong(asOf)}</span>}
+      <Card className="mb-6" title={<span className="flex items-center gap-2"><History size={15} /> Replay — queue as of {fmt.dayLong(asOf)}</span>}
         subtitle="Move the cursor to watch incidents open, escalate, recover and resolve using only data available up to that day.">
         <input type="range" min={meta!.dates.indexOf(testDates[0]) - 10} max={meta!.dates.length - 1} value={idx}
           onChange={(e) => { setAsOf(meta!.dates[+e.target.value]); setFocus(null); }} className="w-full accent-[rgb(var(--accent))]" aria-label="As-of date" />
@@ -43,7 +43,7 @@ export default function Triage() {
           <span>{meta!.dates[meta!.dates.indexOf(testDates[0]) - 10]}</span><span>{meta!.last_date}</span>
         </div>
       </Card>
-      <div className="grid gap-4 xl:grid-cols-5">
+      <div className="grid gap-6 xl:grid-cols-5">
         <Card className="xl:col-span-2" pad={false} title={`${list.length} incidents`}
           right={<label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> show resolved</label>}>
           {!data ? <Loading /> : list.length === 0 ? <Empty>No incident up to this date.</Empty> : (
@@ -76,7 +76,7 @@ export default function Triage() {
             <Card title={<span className="text-base">#{sel.rank} · {sel.title}</span>}
               subtitle={<>{sel.incident_id} · {sel.scope} incident · {sel.days} day(s) · {sel.n_merchants} merchant(s)</>}
               right={<StatusBadge status={sel.status} />}>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-6 md:grid-cols-2">
                 <div className="space-y-3">
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted">Who acts</div>

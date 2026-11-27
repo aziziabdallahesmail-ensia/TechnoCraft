@@ -81,7 +81,7 @@ export function Sparkline({ values, expected, width = 110, height = 28 }: { valu
 }
 
 /** Sequential single-hue heat (anomaly score) with flagged cells ringed. */
-const HEAT = ["#f1f3f6", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+const HEAT = ["#f1f3f6", "#f9d4d6", "#f0a3a7", "#e06a71", "#c83038", "#b3121a", "#8c0e14", "#5e090e"];
 export function heatColor(score: number) {
   const i = Math.min(HEAT.length - 1, Math.floor((score / 100) * HEAT.length));
   return HEAT[i];

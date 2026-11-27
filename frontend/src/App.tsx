@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import {
-  Activity, BrainCircuit, CalendarClock, LayoutDashboard, ListChecks, MessageSquareText, Moon, Network, Receipt, Siren, Store, Sun, TrendingUp, X,
+  Activity, BrainCircuit, CalendarClock, LayoutDashboard, ListChecks, Moon, Network, Receipt, Siren, Store, Sun, TrendingUp, X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
@@ -83,11 +83,18 @@ export default function App() {
 
   useEffect(() => {
     let tries = 0;
+    let alive = true;
     const load = () => get<Meta>("/meta").then((m) => {
+      if (!alive) return;
       setMeta(m);
       setFilters({ start: addDays(m.train_end, 1), end: m.last_date });
-    }).catch((e) => (tries++ < 40 ? setTimeout(load, 1500) : setErr(String(e))));
+    }).catch((e) => {
+      if (!alive) return;
+      if (tries++ < 40) setTimeout(load, 1500);
+      else setErr(String(e));
+    });
     load();
+    return () => { alive = false; };
   }, []);
   useEffect(() => {
     if (theme) document.documentElement.setAttribute("data-theme", theme);
@@ -107,14 +114,14 @@ export default function App() {
       ) : (
         <div className="flex h-full">
           <aside className="no-print hidden w-56 shrink-0 flex-col border-r border-line bg-surface lg:flex">
-            <div className="flex items-center gap-2 px-4 py-4">
+            <div className="flex items-center gap-2.5 px-5 py-5">
               <div className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white"><Activity size={18} /></div>
               <div>
                 <div className="text-sm font-semibold leading-tight">SATIM Pulse</div>
                 <div className="text-[11px] text-muted leading-tight">Payment anomaly intelligence</div>
               </div>
             </div>
-            <nav className="flex-1 space-y-0.5 px-2">
+            <nav className="flex-1 space-y-1 px-3">
               {NAV.map((n) => (
                 <NavLink key={n.to} to={n.to} end={n.end}
                   className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
@@ -123,19 +130,17 @@ export default function App() {
                 </NavLink>
               ))}
             </nav>
-            <div className="m-3 rounded-lg bg-raised p-3 text-[11px] text-muted">
-              <div className="flex items-center gap-1.5 font-medium text-ink"><CalendarClock size={13} /> Data through {meta.last_date}</div>
-              <div className="mt-1">Train ≤ {meta.train_end}. Operational anomalies only · card numbers never displayed.</div>
+            <div className="flex items-center gap-1.5 px-5 py-4 text-[11px] text-muted" title={`Train ≤ ${meta.train_end}. Operational anomalies only · card numbers never displayed.`}>
+              <CalendarClock size={13} /> Data through {meta.last_date}
             </div>
           </aside>
           <main className="flex min-w-0 flex-1 flex-col">
-            <header className="no-print sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-page/90 px-4 py-2.5 backdrop-blur lg:px-6">
+            <header className="no-print sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-page/90 px-4 py-3 backdrop-blur lg:px-8">
               <FilterBar meta={meta} filters={filters} setFilters={setFilters} />
               <div className="flex items-center gap-2">
                 <button className="btn" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">
                   {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
                 </button>
-                <button className="btn-primary" onClick={() => setAssist({ open: true })}><MessageSquareText size={15} /> Ask the dashboard</button>
               </div>
             </header>
             <div className="lg:hidden no-print flex gap-1 overflow-x-auto border-b border-line px-3 py-2">
@@ -143,7 +148,8 @@ export default function App() {
                 <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => clsx("whitespace-nowrap rounded-md px-2.5 py-1 text-xs", isActive ? "bg-accent text-white" : "text-muted")}>{n.label}</NavLink>
               ))}
             </div>
-            <div className="flex-1 overflow-y-auto px-4 py-5 lg:px-6">
+            <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8">
+              <div className="mx-auto max-w-[1400px]">
               <Routes>
                 <Route path="/" element={<Overview />} />
                 <Route path="/triage" element={<Triage />} />
@@ -156,6 +162,7 @@ export default function App() {
                 <Route path="/forecast" element={<Forecast />} />
                 <Route path="/model" element={<ModelLab />} />
               </Routes>
+              </div>
             </div>
           </main>
           {assist.open && (

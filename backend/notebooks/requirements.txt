@@ -1,0 +1,8 @@
+# Extra packages for the benchmark notebooks (on top of backend/requirements.txt)
+-r ../requirements-ml.txt
+statsmodels>=0.14   # ETS / Theta / SARIMA baselines
+matplotlib>=3.8
+nbformat>=5.9
+nbclient>=0.10
+ipykernel>=6.29
+nbconvert>=7.0
