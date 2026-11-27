@@ -21,6 +21,10 @@ Source capture is allowlisted to the two public source tables, `pipeline.cdc_hea
 and `pipeline.debezium_signal`. Consumer subscriptions include only the two source
 topics. Writing cleaned records or Feast values cannot cause another source event.
 The publication and slot have their own names, scoped to this application.
+The connector excludes the generated source `transaction_day` column from capture.
+PostgreSQL logical replication omits generated columns; explicit exclusion also
+keeps incremental snapshot queries aligned with Debezium's schema. The cleaner
+derives the day from `transaction_date`.
 
 ## Local database and startup
 
@@ -188,6 +192,10 @@ already completed version remain idempotent. This rebuild covers the current sta
 of the append-only source, not a reconstruction of deleted historical values.
 
 ### Publication repair
+
+For an explicit local source-amount correction followed by a full rebuild, see
+[database maintenance](database-maintenance.md). Source updates alone do not refresh
+the insert-only processing ledger or existing features.
 
 Ordinary failed publications resume automatically from pending historical rows.
 If an operator deliberately clears Feast online tables while keeping the processing

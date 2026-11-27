@@ -30,6 +30,9 @@ def configuration(settings: Settings) -> dict:
         "topic.prefix": settings.topic_prefix,
         "table.include.list": "public.training_transactions,public.training_labels,"
         "pipeline.cdc_heartbeat,pipeline.debezium_signal",
+        # pgoutput omits generated columns. Explicit projection also keeps incremental
+        # snapshots from selecting columns absent from Debezium's internal schema.
+        "column.exclude.list": r"public\.training_transactions\.transaction_day",
         "snapshot.include.collection.list": "public.training_transactions,public.training_labels",
         "snapshot.mode": "initial",
         "decimal.handling.mode": "string",
