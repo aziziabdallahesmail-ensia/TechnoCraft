@@ -49,6 +49,8 @@ const router = createBrowserRouter([
           { index: true, element: <DashboardPage /> },
           { path: "merchants", lazy: async () => ({ Component: (await import("@/pages/merchants")).MerchantsPage }) },
           { path: "merchants/:merchantId", lazy: async () => ({ Component: (await import("@/pages/merchant-detail")).MerchantDetailPage }) },
+          { path: "profiling", lazy: async () => ({ Component: (await import("@/pages/profiling")).ProfilingPage }) },
+          { path: "profiling/clusters/:clusterId", lazy: async () => ({ Component: (await import("@/pages/profile-cluster")).ProfileClusterPage }) },
           { path: "transactions", lazy: async () => ({ Component: (await import("@/pages/transactions")).TransactionsPage }) },
           { path: "anomalies", lazy: async () => ({ Component: (await import("@/pages/anomalies")).AnomaliesPage }) },
           { path: "anomalies/:anomalyId", lazy: async () => ({ Component: (await import("@/pages/anomaly-detail")).AnomalyDetailPage }) },

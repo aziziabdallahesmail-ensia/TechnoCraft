@@ -10,6 +10,7 @@ import { QualityFlags, StatusBadge } from "@/components/badges"
 import { BreakdownBars, StatusShare } from "@/components/charts"
 import { FilterBar } from "@/components/filter-bar"
 import { KpiCard, KpiSkeleton } from "@/components/kpi"
+import { MerchantProfilePanel } from "@/components/merchant-profile"
 import { EmptyState, ErrorState, StaleBanner, TableSkeleton } from "@/components/states"
 import { rowProps } from "@/components/table-tools"
 import { TransactionSheet } from "@/components/transaction-sheet"
@@ -113,6 +114,8 @@ export function MerchantDetailPage() {
           </section>
 
           <TrendCard title="Merchant activity over time" merchantId={merchantId} />
+
+          <MerchantProfilePanel merchantId={merchantId} />
 
           <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card>

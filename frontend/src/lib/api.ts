@@ -23,6 +23,7 @@ import type {
   TransactionList,
   Trends,
 } from "@/lib/types"
+import type { ClusterDetail, MerchantProfile, ProfilingOverview } from "@/lib/profiling-types"
 
 export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api"
 
@@ -127,6 +128,12 @@ export function createApi(token: string | null) {
     request<T>(path, { token, params, signal })
   const f = (filters: ActivityFilters) => filters as Query
   return {
+    merchantProfile: (id: string, signal?: AbortSignal) =>
+      get<MerchantProfile>(`/profiling/merchants/${encodeURIComponent(id)}`, undefined, signal),
+    profilingClusters: (signal?: AbortSignal) =>
+      get<ProfilingOverview>("/profiling/clusters", undefined, signal),
+    profilingCluster: (id: number, runId: number, options: Paging & { q?: string } = {}, signal?: AbortSignal) =>
+      get<ClusterDetail>(`/profiling/clusters/${id}`, { run_id: runId, ...options }, signal),
     health: (signal?: AbortSignal) => get<{ status: string }>("/healthz", undefined, signal),
     me: (signal?: AbortSignal) => get<Operator>("/auth/me", undefined, signal),
     dataStatus: (filters: ActivityFilters, signal?: AbortSignal) =>

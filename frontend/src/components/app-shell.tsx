@@ -8,6 +8,7 @@ import {
   ShieldCheckIcon,
   SirenIcon,
   StoreIcon,
+  UsersRoundIcon,
   SunIcon,
 } from "lucide-react"
 import type * as React from "react"
@@ -40,6 +41,7 @@ const NAV = [
   { to: "/", label: "Network overview", icon: LayoutDashboardIcon, end: true },
   { to: "/anomalies", label: "Anomalies", icon: SirenIcon },
   { to: "/merchants", label: "Merchants", icon: StoreIcon },
+  { to: "/profiling", label: "Merchant profiling", icon: UsersRoundIcon },
   { to: "/transactions", label: "Transactions", icon: ArrowLeftRightIcon },
 ]
 
