@@ -16,7 +16,7 @@ import {
   StaleBanner,
   TableSkeleton,
 } from "@/components/states"
-import { Pager, rowProps } from "@/components/table-tools"
+import { downloadCsv, ExportButton, Pager, rowProps } from "@/components/table-tools"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -55,6 +55,7 @@ import {
   CRITICALITY_ORDER,
   fmtDate,
   fmtInt,
+  fmtMoney,
 } from "@/lib/format"
 import type { AnomalyType, Criticality } from "@/lib/types"
 
@@ -108,11 +109,41 @@ export function AnomaliesPage() {
   const [pageText, setPage] = useUrlState<string>("page", "1")
   const page = Math.max(1, Number(pageText) || 1)
   const size = 50
+  // engine period (default: evaluation period) shared with the Overview, so both screens agree
+  const ctx = useQuery({
+    queryKey: ["ops-overview", filters.start_date, filters.end_date, filters.merchant_category],
+    queryFn: ({ signal }) => api.overview(filters, signal),
+    placeholderData: keepPreviousData,
+  })
+  const period = ctx.data?.context.filters
+  const scoped = period ? { ...filters, start_date: period.start_date ?? undefined, end_date: period.end_date ?? undefined } : filters
+
+  const exportAll = async () => {
+    const all = await api.anomalies(scoped, { anomaly_type: type || null, criticality: criticality || null, limit: 500, offset: 0 })
+    downloadCsv(
+      "anomalies.csv",
+      all.items.map((a) => ({
+        anomaly_id: a.id,
+        merchant_id: a.merchant_id,
+        category: a.merchant_category,
+        start_date: a.period.start_date,
+        end_date: a.period.end_date,
+        days: a.days,
+        type: ANOMALY_TYPE_LABEL[a.anomaly_type],
+        criticality: a.criticality,
+        score: a.score,
+        estimated_impact_dzd: a.impact_dzd,
+        owner_team: a.owner,
+        what_happened: a.headline,
+      }))
+    )
+  }
 
   const query = useQuery({
+    enabled: Boolean(period) || ctx.isError,
     queryKey: [
       "anomalies",
-      filters,
+      scoped,
       type || null,
       criticality || null,
       page,
@@ -120,7 +151,7 @@ export function AnomaliesPage() {
     ],
     queryFn: ({ signal }) =>
       api.anomalies(
-        filters,
+        scoped,
         {
           anomaly_type: type || null,
           criticality: criticality || null,
@@ -153,7 +184,7 @@ export function AnomaliesPage() {
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <FilterBar hide={["transaction_status"]} />
+          <FilterBar context={ctx.data?.context} hide={["transaction_status", "payment_channel", "source_split"]} />
           <Select
             items={[
               { value: ALL, label: "All types" },
@@ -252,6 +283,10 @@ export function AnomaliesPage() {
       ) : (
         <Card>
           <CardContent className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">Impact = estimated money at stake (lost or rejected payments) over the episode. Click a row for the full explanation.</p>
+              <ExportButton onClick={() => void exportAll()} disabled={!items.length} />
+            </div>
             <div
               className={
                 query.isPlaceholderData
@@ -266,6 +301,8 @@ export function AnomaliesPage() {
                     <TableHead>Merchant</TableHead>
                     <TableHead>Period</TableHead>
                     <TableHead>Type</TableHead>
+                    <TableHead className="min-w-72">What happened · owner team</TableHead>
+                    <TableHead className="text-right">Est. impact</TableHead>
                     <TableHead>Score</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -294,6 +331,11 @@ export function AnomaliesPage() {
                       <TableCell>
                         <AnomalyTypeBadge value={a.anomaly_type} />
                       </TableCell>
+                      <TableCell className="max-w-96 text-sm whitespace-normal">
+                        <span className="line-clamp-2 text-muted-foreground">{a.headline ?? "—"}</span>
+                        {a.owner && <span className="mt-0.5 block text-xs font-medium">→ {a.owner}</span>}
+                      </TableCell>
+                      <TableCell className="text-right font-mono whitespace-nowrap tabular-nums">{a.impact_dzd ? fmtMoney(a.impact_dzd) : "—"}</TableCell>
                       <TableCell>
                         <ScoreMeter score={a.score} />
                       </TableCell>

@@ -77,7 +77,7 @@ export function MerchantBriefPage() {
       ) : (
         b && (
           <>
-            <Card className="border-l-4" style={{ borderLeftColor: RATING_COLOR[b.rating] }}>
+            <Card>
               <CardContent className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-col gap-1">
                   <span className="text-[0.7rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">Overall status</span>

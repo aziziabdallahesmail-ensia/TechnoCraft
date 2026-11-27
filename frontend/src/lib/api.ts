@@ -42,6 +42,15 @@ import type {
   ProfilingOverview,
 } from "@/lib/profiling-types"
 import type {
+  DayHours,
+  AnomalyRootCause,
+  MerchantDirectory,
+  MerchantOps,
+  OverviewData,
+  RootCauseData,
+  ValueCaseInputs,
+} from "@/lib/ops-types"
+import type {
   AssistantReply,
   AssistantStatus,
   ChatMessage,
@@ -197,6 +206,12 @@ export function createApi(token: string | null) {
   const get = <T>(path: string, params?: Query, signal?: AbortSignal) =>
     request<T>(path, { token, params, signal })
   const f = (filters: ActivityFilters) => filters as Query
+  // engine screens take the period (and optionally the category) only
+  const ops = (filters: ActivityFilters, category = false): Query => ({
+    ...(filters.start_date ? { start_date: filters.start_date } : {}),
+    ...(filters.end_date ? { end_date: filters.end_date } : {}),
+    ...(category && filters.merchant_category ? { merchant_category: filters.merchant_category } : {}),
+  })
   return {
     assistantStatus: (signal?: AbortSignal) =>
       get<AssistantStatus>("/assistant/status", undefined, signal),
@@ -317,6 +332,8 @@ export function createApi(token: string | null) {
       ),
     anomalyXai: (id: string, near: { merchant_id: string; start: string | null; end: string | null } | null, signal?: AbortSignal) =>
       get<AnomalyXai>(`/anomalies/${encodeURIComponent(id)}/xai`, near ?? undefined, signal),
+    anomalyRootCause: (id: string, near: { merchant_id: string; start: string | null; end: string | null } | null, signal?: AbortSignal) =>
+      get<AnomalyRootCause>(`/anomalies/${encodeURIComponent(id)}/root-cause`, near ?? undefined, signal),
     insightsStatus: (signal?: AbortSignal) =>
       get<InsightsStatus>("/insights/status", undefined, signal),
     triage: (asOf: string | null, signal?: AbortSignal) =>
@@ -332,6 +349,17 @@ export function createApi(token: string | null) {
         signal
       ),
     modelLab: (signal?: AbortSignal) => get<ModelLab>("/model/lab", undefined, signal),
+    overview: (filters: ActivityFilters, signal?: AbortSignal) =>
+      get<OverviewData>("/ops/overview", ops(filters, true), signal),
+    rootCause: (filters: ActivityFilters, day: string | null, signal?: AbortSignal) =>
+      get<RootCauseData>("/ops/root-cause", { ...ops(filters), ...(day ? { day } : {}) }, signal),
+    merchantDirectory: (filters: ActivityFilters, signal?: AbortSignal) =>
+      get<MerchantDirectory>("/ops/merchants", ops(filters, true), signal),
+    merchantOps: (id: string, filters: ActivityFilters, signal?: AbortSignal) =>
+      get<MerchantOps>(`/ops/merchants/${encodeURIComponent(id)}`, ops(filters), signal),
+    dayHours: (id: string, day: string, signal?: AbortSignal) =>
+      get<DayHours>(`/ops/merchants/${encodeURIComponent(id)}/hours/${day}`, undefined, signal),
+    valueCase: (signal?: AbortSignal) => get<ValueCaseInputs>("/ops/value-case", undefined, signal),
     pipelineStatus: (signal?: AbortSignal) =>
       get<PipelineStatus>("/pipeline/status", undefined, signal),
     featureSchema: (signal?: AbortSignal) =>

@@ -78,9 +78,17 @@ export function DateRangeFilter({ context }: { context?: Context }) {
       end={filters.end_date ?? context?.filters.end_date ?? null}
       explicit={Boolean(filters.start_date || filters.end_date)}
       coverage={context?.coverage}
+      testPeriod={testPeriodOf(context)}
       onChange={(start_date, end_date) => setFilters({ start_date, end_date })}
     />
   )
+}
+
+type Period = { start_date: string; end_date: string }
+
+/** Engine screens (stored AI-engine results) also report the evaluation period. */
+export function testPeriodOf(context?: Context) {
+  return (context as (Context & { test_period?: Period }) | undefined)?.test_period
 }
 
 /**
@@ -92,6 +100,7 @@ export function DateRangePicker({
   end,
   explicit,
   coverage,
+  testPeriod,
   onChange,
   className,
 }: {
@@ -99,6 +108,7 @@ export function DateRangePicker({
   end: string | null
   explicit: boolean
   coverage?: Context["coverage"]
+  testPeriod?: Period
   onChange: (start: string | null, end: string | null) => void
   className?: string
 }) {
@@ -117,7 +127,8 @@ export function DateRangePicker({
     setOpen(false)
   }
 
-  const presets: { label: string; days?: number; full?: boolean }[] = [
+  const presets: { label: string; days?: number; full?: boolean; range?: Period }[] = [
+    ...(testPeriod ? [{ label: "Test period", range: testPeriod }] : []),
     { label: "Last 7 days", days: 7 },
     { label: "Last 14 days", days: 14 },
     { label: "Last 30 days", days: 30 },
@@ -125,6 +136,7 @@ export function DateRangePicker({
     { label: "Whole dataset", full: true },
   ]
   const applyPreset = (preset: (typeof presets)[number]) => {
+    if (preset.range) return apply(parseISO(preset.range.start_date), parseISO(preset.range.end_date))
     if (!coverageEnd) return
     const last = parseISO(coverageEnd)
     let first = preset.full && coverageStart ? parseISO(coverageStart) : addDays(last, -((preset.days ?? 30) - 1))

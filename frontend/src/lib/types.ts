@@ -204,6 +204,12 @@ export interface Anomaly {
   criticality: Criticality
   run_id?: string | null
   cutoff?: string | null
+  engine_signal?: string | null
+  days?: number | null
+  merchant_category?: string | null
+  impact_dzd?: number | null
+  owner?: string | null
+  headline?: string | null
 }
 
 export interface DetectionStatus {
@@ -411,6 +417,7 @@ export interface TriageIncident {
   category?: string
   priority_score: number
   priority_components: Record<"impact" | "urgency" | "confidence" | "breadth" | "actionability", number>
+  root_cause_ai?: import("@/lib/ops-types").RootSummary | null
 }
 
 export interface TriageQueue {
@@ -424,6 +431,7 @@ export interface TriageQueue {
 }
 
 export interface NetworkIncident {
+  root_cause_ai?: import("@/lib/ops-types").RootSummary | null
   incident_id: string
   kind: string
   date: string
@@ -511,6 +519,7 @@ export interface ForecastPoint {
   p90: number
   alert?: string | null
   level?: number | null
+  last_week?: number | null
   members?: ForecastMembers
   drivers?: ForecastDriver[] | null
 }

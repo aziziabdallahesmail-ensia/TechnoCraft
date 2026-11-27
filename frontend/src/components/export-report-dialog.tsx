@@ -10,7 +10,7 @@ import {
 } from "lucide-react"
 import * as React from "react"
 
-import { DateRangePicker } from "@/components/filter-bar"
+import { DateRangePicker, testPeriodOf } from "@/components/filter-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -420,6 +420,7 @@ export function ExportReportDialog({
                   end={draft.end_date ?? period?.end_date ?? null}
                   explicit={Boolean(draft.start_date || draft.end_date)}
                   coverage={o?.context.coverage}
+                  testPeriod={testPeriodOf(o?.context)}
                   onChange={(start_date, end_date) =>
                     set({ start_date, end_date })
                   }

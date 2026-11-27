@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { ArrowRightIcon, LightbulbIcon, StoreIcon } from "lucide-react"
 import { Link } from "react-router"
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 
 import { PageHeader } from "@/components/app-shell"
+import { FilterBar } from "@/components/filter-bar"
+import { RootCauseMaps } from "@/components/root-cause-maps"
 import { prefersReducedMotion, StatTile } from "@/components/motion"
 import { ErrorState } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
@@ -14,7 +16,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApi } from "@/lib/auth"
-import { useFilterLink } from "@/lib/filters"
+import { useFilterLink, useFilters, useUrlState } from "@/lib/filters"
 import { fmtDate, fmtInt, fmtPercent } from "@/lib/format"
 import type { NetworkIncident, NetworkIncidents } from "@/lib/types"
 
@@ -55,55 +57,13 @@ function SimultaneousChart({ data }: { data: NetworkIncidents }) {
   )
 }
 
-function HourlyRejections({ incident }: { incident: NetworkIncident }) {
-  const hourly = incident.hourly
-  if (!hourly) return null
-  const rows = hourly.total.map((total, hour) => ({
-    hour,
-    rate: total ? hourly.declined[hour] / total : null,
-    inWindow: hour >= incident.hour_start && hour <= incident.hour_end,
-  }))
-  const config = { rate: { label: "Rejection rate", color: "var(--chart-1)" } } satisfies ChartConfig
-  return (
-    <ChartContainer config={config} className="aspect-auto h-48 w-full">
-      <BarChart data={rows} margin={{ left: 4, right: 12, top: 8 }} accessibilityLayer>
-        <CartesianGrid vertical={false} />
-        <XAxis dataKey="hour" tickLine={false} axisLine={false} tickMargin={6} tickFormatter={(h: number) => `${String(h).padStart(2, "0")}h`} />
-        <YAxis tickLine={false} axisLine={false} width={40} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
-        <ChartTooltip
-          cursor={false}
-          content={
-            <ChartTooltipContent
-              labelFormatter={(_, payload) => {
-                const h = payload?.[0]?.payload?.hour as number | undefined
-                return h == null ? "" : `${String(h).padStart(2, "0")}:00–${String(h).padStart(2, "0")}:59`
-              }}
-              formatter={(value) => (
-                <div className="flex w-full justify-between gap-4">
-                  <span className="text-muted-foreground">Rejection rate (all merchants, this channel)</span>
-                  <span className="font-mono font-medium tabular-nums">{fmtPercent(value as number | null)}</span>
-                </div>
-              )}
-            />
-          }
-        />
-        <Bar dataKey="rate" radius={3} isAnimationActive={!prefersReducedMotion()}>
-          {rows.map((r) => (
-            <Cell key={r.hour} fill={r.inWindow ? "var(--status-critical)" : "var(--color-rate)"} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ChartContainer>
-  )
-}
-
 function IncidentDetail({ incident }: { incident: NetworkIncident }) {
   const link = useFilterLink()
   const flagged = new Set(incident.flagged_merchants)
   const members = [...incident.members].sort((a, b) => b.member_evidence - a.member_evidence)
   const window = `${String(incident.hour_start).padStart(2, "0")}:00–${String(incident.hour_end).padStart(2, "0")}:59`
   return (
-    <Card className="border-l-4" style={{ borderLeftColor: "var(--status-critical)" }}>
+    <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           {incident.channel} rejections
@@ -126,11 +86,6 @@ function IncidentDetail({ incident }: { incident: NetworkIncident }) {
             {incident.root_cause_hypothesis}
           </p>
         )}
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Rejection rate by hour on {fmtDate(incident.date)}</h3>
-          <HourlyRejections incident={incident} />
-          <p className="text-xs text-muted-foreground">Red bars: the incident window found by the network scan.</p>
-        </div>
         <div className="overflow-x-auto rounded-lg border">
           <Table>
             <TableHeader>
@@ -185,7 +140,14 @@ function IncidentDetail({ incident }: { incident: NetworkIncident }) {
 
 export function NetworkPage() {
   const api = useApi()
+  const { filters } = useFilters()
+  const [focusDay, setFocusDay] = useUrlState<string>("day", "")
   const query = useQuery({ queryKey: ["network-incidents"], queryFn: ({ signal }) => api.networkIncidents(signal), refetchInterval: false })
+  const maps = useQuery({
+    queryKey: ["ops-root-cause", filters.start_date, filters.end_date, focusDay],
+    queryFn: ({ signal }) => api.rootCause(filters, focusDay || null, signal),
+    placeholderData: keepPreviousData,
+  })
   const d = query.data
   const peak = d ? Math.max(0, ...d.simultaneous.map((s) => s.merchants)) : 0
   return (
@@ -193,7 +155,9 @@ export function NetworkPage() {
       <PageHeader
         title="Network incidents"
         description="Problems shared by many merchants at the same time (same channel, same hours): handled once, at the source, not merchant by merchant."
-      />
+      >
+        <FilterBar context={maps.data?.context} hide={["merchant_id", "merchant_category", "payment_channel", "transaction_status", "source_split"]} />
+      </PageHeader>
       {query.isPending ? (
         <Skeleton className="h-72 w-full" />
       ) : query.isError ? (
@@ -215,6 +179,14 @@ export function NetworkPage() {
                 <SimultaneousChart data={d} />
               </CardContent>
             </Card>
+            {maps.data ? (
+              <RootCauseMaps data={maps.data} onFocusDay={(day) => setFocusDay(day)} />
+            ) : maps.isError ? (
+              <ErrorState compact error={maps.error} onRetry={() => maps.refetch()} />
+            ) : (
+              <Skeleton className="h-96 w-full" />
+            )}
+            <h2 className="pt-2 text-lg font-semibold tracking-tight">Confirmed network incidents</h2>
             {d.incidents.length === 0 ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <StoreIcon className="size-4" />

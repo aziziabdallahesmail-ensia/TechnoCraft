@@ -73,17 +73,17 @@ Data is kept in the Docker volumes `technocraft_postgres-data` and `technocraft_
 
 ## 2. Web console: features
 
-All numbers on screen are computed live by the backend from the cleaned database. The frontend computes no metrics of its own.
+All numbers on screen are computed by the backend; the frontend computes no metrics of its own. The anomaly-facing screens (Overview, Anomalies, Network incidents, Merchants, Forecast, Value case) read the AI engine's stored results (`DETECTION_RESULTS_SOURCE=artifacts`, the default), which cover 1 Sep – 13 Nov 2026 including the evaluation period; their default view is the evaluation period (25 Oct – 13 Nov). Transactions, Profiling and the chat assistant read the live database.
 
 | # | Feature | Where | Backend endpoints |
 | --- | --- | --- | --- |
-| 1 | **Network dashboard**: transactions, total value, average amount, active merchants and rejection rate, each compared with the previous equal-length period. Activity trend (daily or hourly; count, value, average, rejected, rejection rate). Breakdowns by channel, category and outcome. Merchant watchlist ranked by rejection rate. | `/` | `/dashboard/summary`, `/dashboard/trends`, `/dashboard/breakdown` |
+| 1 | **Network overview**: situation banner (calm / watch / action needed, with the largest network incident in plain words); 5 KPI tiles vs the previous equal-length period (transactions, accepted value, rejection rate, anomalous merchant-days, merchants affected); network activity vs expected (with normal band and holidays); top-5 of the triage queue; **anomaly map** (merchants × days, coloured by score, flagged cells outlined, click to open); rejection rate by channel; anomalies by type with owner team | `/` | `/ops/overview` |
 | 2 | **Global filters**: merchant, date range (calendar + presets: 7/14/30/90 days, whole dataset), category, payment channel, status and data split (train/test/live). Reset button with active-filter count, and removable filter chips. Clicking a breakdown bar applies that filter. | every screen | `/filters` |
-| 3 | **Merchant directory**: search by ID (debounced), sort by ID/transactions/value/last activity, pagination with page size, inactive-merchant badge, CSV export of the current page | `/merchants` | `/merchants` |
-| 4 | **Merchant detail**: KPIs vs previous period, activity trend, channel and status breakdowns, latest transactions (opens the detail panel), link to all of the merchant's transactions | `/merchants/:id` | `/merchants/{id}`, `/dashboard/trends`, `/transactions` |
+| 3 | **Merchant directory**: health ring (100 = behaves as usual), status (Healthy / Under watch / Needs action, clickable counters), daily-transactions sparkline with flagged days, unusual days, latest problem, search, CSV export; least healthy first | `/merchants` | `/ops/merchants` |
+| 4 | **Merchant detail**: health and KPIs vs previous period, activity against its own expected band (click a flagged day), unusual episodes with headline, owner and impact, 7-day outlook, **hour × day activity map**, printable brief, profiling group | `/merchants/:id` | `/ops/merchants/{id}`, `/forecast`, `/profiling/merchants/{id}` |
 | 5 | **Transaction explorer**: filtered, sortable, paginated table with quality-flag and pending-publication badges. Detail panel shows processing state, duplicate resolution, quarantine reason, plain-language quality flags and the 28 model features from the Feast online store. Find a record by source ID. Each open record has a shareable URL (`?tx=`). CSV export. | `/transactions` | `/transactions`, `/transactions/{id}`, `/transactions/{id}/features` |
-| 6 | **Anomaly explorer**: merchant, period, type, continuous score and criticality, filterable by type, criticality and all global filters, sorted most critical first. Includes the anomaly taxonomy (S1–S5). | `/anomalies` | `/anomalies` |
-| 7 | **Explanation page**: plain-language explanation, observed value vs the merchant's historical reference (with % difference), ranked contributing factors, an activity chart around the event with the anomalous days marked, and links to the supporting transactions and the merchant | `/anomalies/:id` | `/anomalies/{id}`, `/anomalies/{id}/explanation`, `/dashboard/trends` |
+| 6 | **Anomaly explorer**: merchant, period, type, what happened (plain-language headline), owner team, estimated impact in DZD, continuous score and criticality; filterable by type, criticality, merchant, category and period; most critical first; CSV export of all results | `/anomalies` | `/anomalies`, `/ops/overview` (period) |
+| 7 | **Explanation page**: plain-language explanation, observed value vs the merchant's reference, ranked contributing factors, activity vs expected around the event, **hour-by-hour chart** of the day (by outcome, vs the merchant's typical day), and *How the engine decided* (Shapley breakdown, decision trace, normal ranges, expected-level formula) | `/anomalies/:id` | `/anomalies/{id}`, `/anomalies/{id}/explanation`, `/anomalies/{id}/xai`, `/ops/merchants/{id}`, `/ops/merchants/{id}/hours/{day}` |
 | 8 | **Protected operator access**: sign-in screen and a route guard on every other screen. The token is verified against the backend before access is granted. A 401 from any request signs the operator out and explains why. Sign-out is in the sidebar. | `/login` | `/auth/me` |
 | 9 | **Connected navigation and refresh**: each screen keeps **its own filters**. The sidebar and breadcrumbs reopen a screen exactly as you left it. Drill-down links (clicking a merchant, a bar, a channel, "Explore transactions", "Supporting transactions") carry the current context to the next screen. Filters live in the URL, so they survive reloads and can be shared. Breadcrumbs. A manual **Refresh** button and **auto-refresh** (off / 30 s / 1 min / 5 min, remembered). A **data freshness** badge (Live / Catching up / Stale / No data) whose tooltip shows the latest transaction, last processed, last published, worker heartbeat and when the screen was last updated. | header | `/data/status` |
 | 10 | **Reliable interface states**: skeleton loaders. Empty states with guidance. Error states with Retry. An "unavailable" state for 503 or an unreachable backend. A stale-data banner that keeps the last good data when a refresh fails. Responsive layout (collapsible sidebar, phone-width layout). Keyboard-operable rows, sort headers and menus, ARIA labels, light/dark theme (press `d` or use the header button). | everywhere | — |
@@ -91,8 +91,8 @@ All numbers on screen are computed live by the backend from the cleaned database
 Additional features:
 
 - **Pipeline status page** (`/system`): backfill progress, change-capture connector, Kafka lag, replication slot, worker heartbeat, clean, duplicate, quarantined and pending counts, p95 processing latency, and the frozen feature schema with its category mapping (`/pipeline/status`, `/features/schema`).
-- **Anomaly attention strip** on the overview and merchant pages: the top 3 most critical anomalies, with a link to review all of them.
-- **CSV export** of the merchant and transaction tables.
+- **Value case** (`/value-case`): yearly cost of no monitoring vs a simple 3-sigma rule vs the AI engine (revenue lost, merchants lost, analyst time). Detection quality and incident volume are measured (`/ops/value-case`); the operator sets the business assumptions with sliders, and a sensitivity chart shows which assumption moves the savings most.
+- **CSV export** of the merchant, anomaly and transaction tables.
 - **Privacy and wording rules:** no card numbers (raw or masked) are ever requested or shown, and the interface uses operational wording only. The word "fraud" appears nowhere in the UI.
 
 ### Look and feel
@@ -108,7 +108,7 @@ Additional features:
 | --- | --- |
 | **Anomalies → detail** | Plain-language explanation, observed vs usual level, plus *How the engine decided*: exact Shapley breakdown of the score, decision trace (which rule fired), normal range of every indicator for that day, expected-level formula, day by day across the episode |
 | **Triage queue** | Anomalies grouped into incidents (network-wide or merchant) and strictly ranked by priority (impact, urgency, confidence, breadth, actionability), with owner and first steps; replayable at any past date |
-| **Network incidents** | Problems shared by many merchants at once (same channel, same hours): rejection rate by hour, impacted merchants, root-cause hypothesis |
+| **Network incidents** | Problems shared by many merchants at once: merchants flagged per day, **rejection map channel × day** (click a day), **channel × hour** map of the worst (or selected) day, **activity vs usual by category × day** (separates holidays from incidents), then each confirmed incident with impacted merchants and root-cause hypothesis |
 | **Forecast** | Next 7 days per merchant or for the whole network, with an 80 % range, drivers (TreeSHAP) and look-ahead alerts. Produced by a full engine run (see below) |
 | **Merchant → Brief** | Printable one-page health brief: status, KPIs vs previous period, episodes with explanations, outlook, follow-up |
 | **Model lab** | Benchmark of anomaly models, detector importance, recall by type, ablations, threshold sweep, data cleaning, known limits |
@@ -120,6 +120,13 @@ cd backend
 uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.export_insights
 ```
 
+The hourly maps (channel × hour, merchant hour × day, hour-by-hour chart) use payment counts aggregated from the cleaned train + test transactions, stored in `artifacts/insights/activity.json` (counts only, no card data):
+
+```bash
+cd backend
+uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.pipeline.export_activity
+```
+
 A full engine run (command below) also writes the forecasts there. To (re)build only the forecasts from the stored scores, with the forecaster selected in `artifacts/model_selection.json` (currently Transformer + Timestral-209M), without touching the prediction file (about 3 minutes; Timestral needs its Hugging Face weights once):
 
 ```bash
@@ -128,7 +135,7 @@ uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.
 docker compose up -d --build --wait backend   # serve them
 ```
 
-The Forecast page then shows the served ensemble and its benchmark rank, the 7-day fan chart with each member's own forecast, the out-of-sample track record on the test weeks, error and range coverage by horizon, and TreeSHAP drivers.
+The Forecast page is written for operations staff: the expected activity for the next 7 days with a likely range, one card per day (compared with the same day last week), the busiest and quietest days, merchants to watch and, for a merchant, the main reasons behind its forecast in plain words. Model comparisons stay in the notebooks and the Model lab.
 
 ### Anomaly screens and the AI engine
 

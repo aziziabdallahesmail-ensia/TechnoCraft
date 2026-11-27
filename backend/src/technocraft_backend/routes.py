@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import Field
 
-from . import anomaly_results, detection_results, insights, reports
+from . import anomaly_results, detection_results, insights, operations, reports
 from .analytics import Analytics
 from .schemas import (
     ActivityFilters,
@@ -290,6 +290,18 @@ def monitoring_router(settings, database, authenticate):
             raise HTTPException(404, "Anomaly not found")
         return found
 
+    @router.get("/anomalies/{anomaly_id}/root-cause", response_model=dict[str, Any])
+    def anomaly_root_cause(
+        anomaly_id: Annotated[str, Path(min_length=1, max_length=200)],
+        merchant_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        start: Annotated[date | None, Query()] = None,
+        end: Annotated[date | None, Query()] = None,
+    ):
+        found = served(insights.root_cause, anomaly_id, merchant_id, start, end)
+        if found is None:
+            raise HTTPException(404, "Anomaly not found")
+        return found
+
     @router.get("/triage", response_model=dict[str, Any])
     def triage(as_of: Annotated[date | None, Query()] = None):
         return served(insights.triage, as_of)
@@ -315,5 +327,55 @@ def monitoring_router(settings, database, authenticate):
     @router.get("/model/lab", response_model=dict[str, Any])
     def model_lab():
         return served(insights.model_lab)
+
+    # ---- operator screens computed from the engine's stored results (operations.py)
+    @router.get("/ops/overview", response_model=dict[str, Any])
+    def ops_overview(
+        start_date: Annotated[date | None, Query()] = None,
+        end_date: Annotated[date | None, Query()] = None,
+        merchant_category: Annotated[str | None, Query(max_length=200)] = None,
+    ):
+        return served(operations.overview, start_date, end_date, merchant_category)
+
+    @router.get("/ops/root-cause", response_model=dict[str, Any])
+    def ops_root_cause(
+        start_date: Annotated[date | None, Query()] = None,
+        end_date: Annotated[date | None, Query()] = None,
+        day: Annotated[date | None, Query()] = None,
+    ):
+        return served(operations.root_cause, start_date, end_date, day)
+
+    @router.get("/ops/merchants", response_model=dict[str, Any])
+    def ops_merchants(
+        start_date: Annotated[date | None, Query()] = None,
+        end_date: Annotated[date | None, Query()] = None,
+        merchant_category: Annotated[str | None, Query(max_length=200)] = None,
+    ):
+        return served(operations.merchants, start_date, end_date, merchant_category)
+
+    @router.get("/ops/merchants/{merchant_id}", response_model=dict[str, Any])
+    def ops_merchant(
+        merchant_id: Annotated[str, Path(min_length=1, max_length=200)],
+        start_date: Annotated[date | None, Query()] = None,
+        end_date: Annotated[date | None, Query()] = None,
+    ):
+        found = served(operations.merchant, merchant_id, start_date, end_date)
+        if found is None:
+            raise HTTPException(404, "Merchant not found")
+        return found
+
+    @router.get("/ops/merchants/{merchant_id}/hours/{day}", response_model=dict[str, Any])
+    def ops_anomaly_hours(
+        merchant_id: Annotated[str, Path(min_length=1, max_length=200)],
+        day: Annotated[date, Path()],
+    ):
+        found = served(operations.anomaly_day_hours, merchant_id, day.isoformat())
+        if found is None:
+            raise insight_unavailable("Hourly activity has not been exported yet")
+        return found
+
+    @router.get("/ops/value-case", response_model=dict[str, Any])
+    def ops_value_case():
+        return served(operations.value_case)
 
     return router
