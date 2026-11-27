@@ -5,14 +5,14 @@ A full-stack platform for monitoring merchants' electronic payment activity:
 - **`frontend/`**: operator web console (React + Vite + shadcn/ui), served by nginx.
 - **`backend/`**: FastAPI + SQLModel API, plus a Debezium/Kafka → Python worker → Feast data pipeline.
 - **PostgreSQL** (local Docker): source records, cleaned data, Feast offline/online stores and registry.
-- **`data/`**: the official kickoff CSVs, imported automatically on first start.
+- **`data/`**: official CSVs; only training transactions and labels are imported on first start.
 - **AI engine** (`backend/src/technocraft_backend/ml/`): statistical evidence engine + deep-ensemble consensus that detects and explains anomalies; its results are served by the anomaly endpoints.
 
 Everything runs locally with one command. No cloud account, external identity service or remote database is used.
 
 ```
 TechnoCraft/
-├── compose.yaml          # whole stack: postgres, kafka, connect, initialize, backend, worker, frontend
+├── compose.yaml          # postgres, kafka, connect, initialize, backend, worker, profiling, detection, frontend
 ├── .env.example          # copy to .env (private; never committed)
 ├── data/                 # official CSVs (shared, read-only)
 ├── backend/              # Python project (uv): src/technocraft_backend, tests, db/bootstrap.sql, Dockerfile
@@ -204,12 +204,19 @@ without stopping transaction processing.
 | `GET /transactions/{id}/features` | Processing state, quality flags and Feast features |
 | `GET /filters`, `GET /data/status` | Filter values, coverage, freshness |
 | `GET /anomalies`, `/anomalies/{id}`, `/anomalies/{id}/explanation` | AI-engine anomaly episodes and their grounded explanations |
-| `GET /model` | Selected model, held-out test metrics, prediction-file SHA-256 |
+| `GET /model` | Selected model and held-out reference metrics; no live submission file |
+| `GET /detection/status`, `/transactions/{id}/detection` | Detection freshness and transaction inclusion in merchant-day inference |
 | `GET /pipeline/status`, `GET /features/schema` | Pipeline health, feature schema |
 | `GET /profiling/merchants/{id}` | Live 30-day merchant profile and latest snapshot membership |
 | `GET /profiling/clusters`, `GET /profiling/clusters/{id}?run_id=…` | Group overview/freshness and immutable group drilldown |
 
 Filters, metric definitions and conventions are in [the API guide](docs/backend-api.md). Architecture, recovery and the Decision Log are in [docs/](docs/).
+
+The `detection` Compose service automatically evaluates completed merchant-days through
+dedicated offline Feast views, using the existing anomaly model. It handles silent days
+and late arrivals while freezing the original training reference. Detection freshness is
+shown separately from ingestion freshness. See [the live detection guide](docs/LIVE_DETECTION.md)
+for setup, `technocraft detect-once` / `detection-worker`, parity checks and artifact rollback.
 
 ## 6. Troubleshooting
 

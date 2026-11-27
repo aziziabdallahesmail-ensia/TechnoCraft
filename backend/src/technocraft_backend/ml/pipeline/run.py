@@ -20,6 +20,7 @@ from .cleaning import load_all
 from .detector import multi_day_evidence, run_engine
 from .explain import build_facts, render
 from .features import daily_table
+from .inputs import ModelInputs
 from .systemic import detect_systemic
 
 
@@ -47,12 +48,16 @@ def _health(daily: pd.DataFrame) -> pd.Series:
     return out
 
 
-def run_pipeline(with_forecast: bool = True, verbose: bool = True) -> Results:
+def run_pipeline(with_forecast: bool = True, verbose: bool = True, *,
+                 inputs: ModelInputs | None = None, persist: bool = True) -> Results:
     t0 = time.time()
     log = (lambda *a: print(f"[{time.time() - t0:5.1f}s]", *a)) if verbose else (lambda *a: None)
-    tx, labels, template, cleaning = load_all()
+    if inputs is None:
+        tx, labels, template, cleaning = load_all()
+    else:
+        tx, labels, template, cleaning = inputs.transactions, inputs.labels, inputs.template, inputs.cleaning
     log(f"loaded & cleaned {len(tx):,} transactions")
-    daily = daily_table(tx)
+    daily = daily_table(tx) if inputs is None else inputs.merchant_days.copy()
     res = run_engine(daily, labels)
     alpha = res.attrs["alpha"]
     res = multi_day_evidence(res, alpha)
@@ -131,6 +136,15 @@ def run_pipeline(with_forecast: bool = True, verbose: bool = True) -> Results:
                                         days_boosted=int((res.e_deep > 0).sum())),
                     built_at=pd.Timestamp.now().isoformat(timespec="seconds"))
 
+    if inputs is not None:
+        out.meta["lineage"] = inputs.lineage
+    # Runtime returns results without touching official submission/artifact files.
+    if not persist:
+        if with_forecast:
+            raise ValueError("Runtime detection must disable forecasting")
+        return out
+    if template is None:
+        raise ValueError("A submission template is required when persisting files")
     # ---- submission file
     sub = template[["merchant_id", "date"]].merge(
         res[["merchant_id", "date", "is_anomaly", "anomaly_score"]], on=["merchant_id", "date"], how="left")

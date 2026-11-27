@@ -44,7 +44,7 @@ def _card_token(pan: str) -> str:
     return "C-" + hashlib.sha256((_SALT + str(pan)).encode()).hexdigest()[:10]
 
 
-def clean_transactions(df: pd.DataFrame, source: str) -> tuple[pd.DataFrame, CleaningReport]:
+def clean_transactions(df: pd.DataFrame, source: str, *, source_ids=None) -> tuple[pd.DataFrame, CleaningReport]:
     rep = CleaningReport(source=source, rows_raw=len(df))
     df = df.copy()
 
@@ -52,6 +52,10 @@ def clean_transactions(df: pd.DataFrame, source: str) -> tuple[pd.DataFrame, Cle
     rep.add("exact_duplicates", dups.sum(), "removed",
             "Identical card, timestamp, amount, channel and status: double ingestion of one payment.")
     df = df[~dups]
+    # Optional transport metadata is attached AFTER the original duplicate decision.
+    if source_ids is not None:
+        df = df.copy()
+        df["source_id"] = pd.Series(source_ids, index=dups.index).loc[df.index]
 
     df["ts"] = pd.to_datetime(df["transaction_date"], errors="coerce")
     bad = df["ts"].isna() | ~df["merchant_id"].astype(str).str.match(r"^MER-\d+$")

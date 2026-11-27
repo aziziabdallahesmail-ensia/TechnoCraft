@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from datetime import datetime
 from importlib.util import find_spec
 
 import pytest
@@ -77,6 +78,8 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
     }
     database = Store(dsn).open()
     process = None
+    detector = None
+    detector_log = None
     log_path = tmp_path / "worker.log"
     log = log_path.open("w")
 
@@ -211,7 +214,77 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
         wait_for(lambda: kafka_lag(replay_settings).get("total") == 0, timeout=120)
         assert database.status("v1")["cleaned_transactions"] == before
         print("Hard restart and complete Kafka replay preserved canonical feature counts")
+        if find_spec("torch"):
+            from technocraft_backend.detection_features import DetectionFeatures
+            from technocraft_backend.detection_inputs import completed_day
+
+            DetectionFeatures(database, "v1", initialize=True)
+            database.secure_feature_tables()
+            day = completed_day()
+
+            def closed_transaction(second):
+                stamp = datetime.combine(day, datetime.min.time()).replace(
+                    hour=12, minute=34, second=second, microsecond=time.time_ns() % 1000000
+                )
+                with database.connection() as conn:
+                    return conn.execute(
+                        "insert into public.training_transactions(merchant_id,masked_pan,"
+                        "transaction_date,amount,payment_channel,transaction_status,"
+                        "merchant_category) "
+                        "select merchant_id,masked_pan,%s,amount,"
+                        "payment_channel,transaction_status,merchant_category "
+                        "from public.training_transactions where id=1 returning id",
+                        (stamp,),
+                    ).fetchone()["id"]
+
+            first_id = closed_transaction(51)
+            wait_for(lambda: published(first_id), timeout=15)
+            detector_log = (tmp_path / "detection.log").open("w")
+            detector = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    "from technocraft_backend.cli import main; raise SystemExit(main())",
+                    "detection-worker",
+                ],
+                env={**env, "DETECTION_INTERVAL_SECONDS": "10"},
+                stdout=detector_log,
+                stderr=subprocess.STDOUT,
+            )
+
+            def evaluated(source_id, previous_run=None):
+                assert detector.poll() is None, "Detection supervisor exited; inspect private log"
+                with database.connection() as conn:
+                    row = conn.execute(
+                        "select r.id,r.cutoff from pipeline.detection_runs r join "
+                        "pipeline.detection_coverage c on c.run_id=r.id "
+                        "where r.state='completed' and c.source_id=%s and c.state='evaluated' "
+                        "order by r.completed_at desc limit 1",
+                        (source_id,),
+                    ).fetchone()
+                    return row if row and row["id"] != previous_run else None
+
+            first_detection = wait_for(lambda: evaluated(first_id), timeout=300)
+            assert first_detection["cutoff"] == day
+            late_id = closed_transaction(52)
+            wait_for(lambda: published(late_id), timeout=15)
+            second_detection = wait_for(
+                lambda: evaluated(late_id, first_detection["id"]), timeout=300
+            )
+            assert second_detection["cutoff"] == day
+            print(
+                "Automatic CDC → Feast → model reevaluation completed for a late closed-day arrival"
+            )
     finally:
+        if detector:
+            detector.terminate()
+            try:
+                detector.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                detector.kill()
+                detector.wait(timeout=5)
+        if detector_log:
+            detector_log.close()
         stop()
         database.close()
         log.close()

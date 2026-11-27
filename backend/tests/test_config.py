@@ -1,9 +1,12 @@
+import re
 import sys
 
 import pytest
 
 from technocraft_backend.cli import main
 from technocraft_backend.config import Settings, UserError
+from technocraft_backend.connector import configuration
+from technocraft_backend.preprocessing import RAW_FIELDS
 
 
 def test_missing_configuration_has_safe_actionable_error(monkeypatch):
@@ -42,3 +45,15 @@ def test_profiling_interval_has_safe_bounds(monkeypatch, value):
     monkeypatch.setenv("PROFILING_INTERVAL_SECONDS", value)
     with pytest.raises(UserError, match="PROFILING_INTERVAL_SECONDS"):
         Settings.from_env()
+
+
+def test_snapshot_projection_excludes_generated_day_but_preserves_pipeline_inputs():
+    settings = Settings(
+        database_url="postgresql://localhost/technocraft_test",
+        api_token="private-local-test-token",
+    )
+    excluded = configuration(settings)["column.exclude.list"]
+    prefix = "public.training_transactions."
+    assert re.fullmatch(excluded, prefix + "transaction_day")
+    for field in (*RAW_FIELDS, "id", "source_split", "ingested_at"):
+        assert not re.fullmatch(excluded, prefix + field)

@@ -10,6 +10,8 @@ import type {
   Breakdown,
   Context,
   Dimension,
+  DetectionStatus,
+  TransactionDetection,
   FeatureSchema,
   FilterOptions,
   Granularity,
@@ -23,12 +25,23 @@ import type {
   TransactionList,
   Trends,
 } from "@/lib/types"
-import type { ClusterDetail, MerchantProfile, ProfilingOverview } from "@/lib/profiling-types"
+import type {
+  ClusterDetail,
+  MerchantProfile,
+  ProfilingOverview,
+} from "@/lib/profiling-types"
 
-export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api"
+export const API_BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api"
 
 /** Error categories that drive the interface states (error / unavailable / auth). */
-export type ApiErrorKind = "unauthorized" | "not_found" | "invalid" | "unavailable" | "server" | "network"
+export type ApiErrorKind =
+  | "unauthorized"
+  | "not_found"
+  | "invalid"
+  | "unavailable"
+  | "server"
+  | "network"
 
 export class ApiError extends Error {
   status: number
@@ -59,7 +72,8 @@ type Query = Record<string, string | number | boolean | null | undefined>
 function toSearch(params?: Query) {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== undefined && value !== null && value !== "") search.set(key, String(value))
+    if (value !== undefined && value !== null && value !== "")
+      search.set(key, String(value))
   }
   const text = search.toString()
   return text ? `?${text}` : ""
@@ -72,7 +86,11 @@ function messageFrom(detail: unknown): { message: string; code?: string } {
     // FastAPI validation errors
     const first = detail[0] as { msg?: string; loc?: unknown[] } | undefined
     const field = first?.loc?.slice(-1)[0]
-    return { message: first?.msg ? `${field ? `${String(field)}: ` : ""}${first.msg}` : "Invalid request" }
+    return {
+      message: first?.msg
+        ? `${field ? `${String(field)}: ` : ""}${first.msg}`
+        : "Invalid request",
+    }
   }
   if (typeof detail === "object") {
     const value = detail as { message?: string; code?: string }
@@ -88,7 +106,11 @@ export function onUnauthorized(handler: (() => void) | null) {
 
 export async function request<T>(
   path: string,
-  { token, params, signal }: { token: string | null; params?: Query; signal?: AbortSignal }
+  {
+    token,
+    params,
+    signal,
+  }: { token: string | null; params?: Query; signal?: AbortSignal }
 ): Promise<T> {
   let response: Response
   try {
@@ -124,17 +146,31 @@ export interface Paging {
 }
 
 export function createApi(token: string | null) {
-  const get = <T,>(path: string, params?: Query, signal?: AbortSignal) =>
+  const get = <T>(path: string, params?: Query, signal?: AbortSignal) =>
     request<T>(path, { token, params, signal })
   const f = (filters: ActivityFilters) => filters as Query
   return {
     merchantProfile: (id: string, signal?: AbortSignal) =>
-      get<MerchantProfile>(`/profiling/merchants/${encodeURIComponent(id)}`, undefined, signal),
+      get<MerchantProfile>(
+        `/profiling/merchants/${encodeURIComponent(id)}`,
+        undefined,
+        signal
+      ),
     profilingClusters: (signal?: AbortSignal) =>
       get<ProfilingOverview>("/profiling/clusters", undefined, signal),
-    profilingCluster: (id: number, runId: number, options: Paging & { q?: string } = {}, signal?: AbortSignal) =>
-      get<ClusterDetail>(`/profiling/clusters/${id}`, { run_id: runId, ...options }, signal),
-    health: (signal?: AbortSignal) => get<{ status: string }>("/healthz", undefined, signal),
+    profilingCluster: (
+      id: number,
+      runId: number,
+      options: Paging & { q?: string } = {},
+      signal?: AbortSignal
+    ) =>
+      get<ClusterDetail>(
+        `/profiling/clusters/${id}`,
+        { run_id: runId, ...options },
+        signal
+      ),
+    health: (signal?: AbortSignal) =>
+      get<{ status: string }>("/healthz", undefined, signal),
     me: (signal?: AbortSignal) => get<Operator>("/auth/me", undefined, signal),
     dataStatus: (filters: ActivityFilters, signal?: AbortSignal) =>
       get<Context>("/data/status", f(filters), signal),
@@ -142,37 +178,84 @@ export function createApi(token: string | null) {
       get<FilterOptions>("/filters", f(filters), signal),
     summary: (filters: ActivityFilters, signal?: AbortSignal) =>
       get<Summary>("/dashboard/summary", f(filters), signal),
-    trends: (filters: ActivityFilters, granularity: Granularity, signal?: AbortSignal) =>
+    trends: (
+      filters: ActivityFilters,
+      granularity: Granularity,
+      signal?: AbortSignal
+    ) =>
       get<Trends>("/dashboard/trends", { ...f(filters), granularity }, signal),
-    breakdown: (filters: ActivityFilters, group_by: Dimension, paging: Paging = {}, signal?: AbortSignal) =>
-      get<Breakdown>("/dashboard/breakdown", { ...f(filters), group_by, ...paging }, signal),
+    breakdown: (
+      filters: ActivityFilters,
+      group_by: Dimension,
+      paging: Paging = {},
+      signal?: AbortSignal
+    ) =>
+      get<Breakdown>(
+        "/dashboard/breakdown",
+        { ...f(filters), group_by, ...paging },
+        signal
+      ),
     merchants: (
       filters: ActivityFilters,
-      options: { q?: string; sort_by?: string; order?: "asc" | "desc" } & Paging,
+      options: {
+        q?: string
+        sort_by?: string
+        order?: "asc" | "desc"
+      } & Paging,
       signal?: AbortSignal
     ) => get<MerchantList>("/merchants", { ...f(filters), ...options }, signal),
     merchant: (id: string, filters: ActivityFilters, signal?: AbortSignal) =>
-      get<MerchantDetail>(`/merchants/${encodeURIComponent(id)}`, f({ ...filters, merchant_id: null }), signal),
+      get<MerchantDetail>(
+        `/merchants/${encodeURIComponent(id)}`,
+        f({ ...filters, merchant_id: null }),
+        signal
+      ),
     transactions: (
       filters: ActivityFilters,
       options: { sort_by?: string; order?: "asc" | "desc" } & Paging,
       signal?: AbortSignal
-    ) => get<TransactionList>("/transactions", { ...f(filters), ...options }, signal),
+    ) =>
+      get<TransactionList>(
+        "/transactions",
+        { ...f(filters), ...options },
+        signal
+      ),
     transaction: (id: number, signal?: AbortSignal) =>
       get<TransactionDetail>(`/transactions/${id}`, undefined, signal),
     transactionFeatures: (id: number, signal?: AbortSignal) =>
-      get<TransactionFeatures>(`/transactions/${id}/features`, undefined, signal),
+      get<TransactionFeatures>(
+        `/transactions/${id}/features`,
+        undefined,
+        signal
+      ),
+    transactionDetection: (id: number, signal?: AbortSignal) =>
+      get<TransactionDetection>(
+        `/transactions/${id}/detection`,
+        undefined,
+        signal
+      ),
+    detectionStatus: (signal?: AbortSignal) =>
+      get<DetectionStatus>("/detection/status", undefined, signal),
     anomalies: (
       filters: ActivityFilters,
-      options: { anomaly_type?: string | null; criticality?: string | null } & Paging,
+      options: {
+        anomaly_type?: string | null
+        criticality?: string | null
+      } & Paging,
       signal?: AbortSignal
     ) => get<AnomalyList>("/anomalies", { ...f(filters), ...options }, signal),
     anomaly: (id: string, signal?: AbortSignal) =>
       get<Anomaly>(`/anomalies/${encodeURIComponent(id)}`, undefined, signal),
     explanation: (id: string, signal?: AbortSignal) =>
-      get<AnomalyExplanation>(`/anomalies/${encodeURIComponent(id)}/explanation`, undefined, signal),
-    pipelineStatus: (signal?: AbortSignal) => get<PipelineStatus>("/pipeline/status", undefined, signal),
-    featureSchema: (signal?: AbortSignal) => get<FeatureSchema>("/features/schema", undefined, signal),
+      get<AnomalyExplanation>(
+        `/anomalies/${encodeURIComponent(id)}/explanation`,
+        undefined,
+        signal
+      ),
+    pipelineStatus: (signal?: AbortSignal) =>
+      get<PipelineStatus>("/pipeline/status", undefined, signal),
+    featureSchema: (signal?: AbortSignal) =>
+      get<FeatureSchema>("/features/schema", undefined, signal),
   }
 }
 

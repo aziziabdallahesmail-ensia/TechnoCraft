@@ -1,16 +1,47 @@
 import { useQuery } from "@tanstack/react-query"
 import { addDays, format, parseISO } from "date-fns"
-import { ArrowLeftRightIcon, CpuIcon, LightbulbIcon, ListChecksIcon, StoreIcon } from "lucide-react"
+import {
+  ArrowLeftRightIcon,
+  CpuIcon,
+  LightbulbIcon,
+  ListChecksIcon,
+  StoreIcon,
+} from "lucide-react"
 import { Link, useParams } from "react-router"
 
 import { PageHeader } from "@/components/app-shell"
-import { AnomalyTypeBadge, CriticalityBadge, ScoreMeter } from "@/components/badges"
+import { DetectionFreshness } from "@/components/detection-freshness"
+import {
+  AnomalyTypeBadge,
+  CriticalityBadge,
+  ScoreMeter,
+} from "@/components/badges"
 import { TrendChart, type TrendMetric } from "@/components/charts"
 import { ErrorState } from "@/components/states"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import { useApi } from "@/lib/auth"
@@ -26,29 +57,58 @@ function metricFor(indicator: string): TrendMetric {
   return "transaction_count"
 }
 
-function ObservedVsReference({ observed, reference, indicator }: { observed: string; reference: string; indicator: string }) {
+function ObservedVsReference({
+  observed,
+  reference,
+  indicator,
+}: {
+  observed: string
+  reference: string
+  indicator: string
+}) {
   const o = toNumber(observed) ?? 0
   const r = toNumber(reference) ?? 0
   const max = Math.max(Math.abs(o), Math.abs(r), 1e-9)
   const change = r !== 0 ? ((o - r) / Math.abs(r)) * 100 : null
   const rows = [
-    { label: "Observed", value: o, text: fmtAmount(observed), color: "var(--status-critical)" },
-    { label: "Usual level", value: r, text: fmtAmount(reference), color: "var(--chart-1)" },
+    {
+      label: "Observed",
+      value: o,
+      text: fmtAmount(observed),
+      color: "var(--status-critical)",
+    },
+    {
+      label: "Usual level",
+      value: r,
+      text: fmtAmount(reference),
+      color: "var(--chart-1)",
+    },
   ]
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">{humanize(indicator)}</p>
       {rows.map((row) => (
-        <div key={row.label} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3">
+        <div
+          key={row.label}
+          className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3"
+        >
           <span className="text-sm">{row.label}</span>
           <div className="h-3 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full" style={{ width: `${(Math.abs(row.value) / max) * 100}%`, background: row.color }} />
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${(Math.abs(row.value) / max) * 100}%`,
+                background: row.color,
+              }}
+            />
           </div>
           <span className="font-mono text-sm tabular-nums">{row.text}</span>
         </div>
       ))}
       <p className="text-sm">
-        Difference: <span className="font-mono font-semibold">{fmtChange(change)}</span> compared with the merchant's historical reference.
+        Difference:{" "}
+        <span className="font-mono font-semibold">{fmtChange(change)}</span>{" "}
+        compared with the merchant's historical reference.
       </p>
     </div>
   )
@@ -79,8 +139,14 @@ export function AnomalyDetailPage() {
     a?.period.start_date && a.period.end_date
       ? {
           merchant_id: a.merchant_id,
-          start_date: format(addDays(parseISO(a.period.start_date), -14), "yyyy-MM-dd"),
-          end_date: format(addDays(parseISO(a.period.end_date), 7), "yyyy-MM-dd"),
+          start_date: format(
+            addDays(parseISO(a.period.start_date), -14),
+            "yyyy-MM-dd"
+          ),
+          end_date: format(
+            addDays(parseISO(a.period.end_date), 7),
+            "yyyy-MM-dd"
+          ),
         }
       : null
   const trend = useQuery({
@@ -93,11 +159,17 @@ export function AnomalyDetailPage() {
     <Breadcrumb>
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink render={<Link to={screen("/anomalies")} />}>Anomalies</BreadcrumbLink>
+          <BreadcrumbLink render={<Link to={screen("/anomalies")} />}>
+            Anomalies
+          </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>
-          <BreadcrumbPage>{a ? `${a.merchant_id} · ${fmtDate(a.period.start_date)}` : anomalyId}</BreadcrumbPage>
+          <BreadcrumbPage>
+            {a
+              ? `${a.merchant_id} · ${fmtDate(a.period.start_date)}`
+              : anomalyId}
+          </BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>
@@ -114,7 +186,9 @@ export function AnomalyDetailPage() {
   }
 
   if (anomaly.isError) {
-    const unavailable = anomaly.error instanceof ApiError && anomaly.error.code === "detection_unavailable"
+    const unavailable =
+      anomaly.error instanceof ApiError &&
+      anomaly.error.code === "detection_unavailable"
     return (
       <>
         {crumbs}
@@ -126,12 +200,20 @@ export function AnomalyDetailPage() {
               </EmptyMedia>
               <EmptyTitle>Explanation unavailable</EmptyTitle>
               <EmptyDescription>
-                The anomaly detection engine is not connected yet, so there is no detection or explanation to show. This page will display the observed value versus
-                the usual level, the main contributing factors, a plain-language explanation and the supporting transactions once it is.
+                The anomaly detection engine is not connected yet, so there is
+                no detection or explanation to show. This page will display the
+                observed value versus the usual level, the main contributing
+                factors, a plain-language explanation and the supporting
+                transactions once it is.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button variant="outline" size="sm" nativeButton={false} render={<Link to={screen("/anomalies")} />}>
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={<Link to={screen("/anomalies")} />}
+              >
                 Back to anomalies
               </Button>
             </EmptyContent>
@@ -144,7 +226,11 @@ export function AnomalyDetailPage() {
   }
 
   const supporting = a
-    ? link("/transactions", { merchant_id: a.merchant_id, start_date: a.period.start_date, end_date: a.period.end_date ?? a.period.start_date })
+    ? link("/transactions", {
+        merchant_id: a.merchant_id,
+        start_date: a.period.start_date,
+        end_date: a.period.end_date ?? a.period.start_date,
+      })
     : "#"
 
   return (
@@ -162,11 +248,26 @@ export function AnomalyDetailPage() {
         actions={
           <>
             <ScoreMeter score={a!.score} />
-            <Button variant="outline" size="sm" nativeButton={false} render={<Link to={link(`/merchants/${encodeURIComponent(a!.merchant_id)}`, { merchant_id: null })} />}>
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={
+                <Link
+                  to={link(`/merchants/${encodeURIComponent(a!.merchant_id)}`, {
+                    merchant_id: null,
+                  })}
+                />
+              }
+            >
               <StoreIcon data-icon="inline-start" />
               Merchant
             </Button>
-            <Button size="sm" nativeButton={false} render={<Link to={supporting} />}>
+            <Button
+              size="sm"
+              nativeButton={false}
+              render={<Link to={supporting} />}
+            >
               <ArrowLeftRightIcon data-icon="inline-start" />
               Supporting transactions
             </Button>
@@ -174,14 +275,27 @@ export function AnomalyDetailPage() {
         }
       />
 
+      <DetectionFreshness />
+      {a?.run_id && (
+        <p className="mb-4 text-xs text-muted-foreground">
+          Episode run {a.run_id.slice(0, 8)} · Evaluated through{" "}
+          {a.cutoff ? fmtDate(a.cutoff) : "—"}
+        </p>
+      )}
       {explanation.isPending ? (
         <Skeleton className="h-48 w-full" />
       ) : explanation.isError ? (
-        <ErrorState error={explanation.error} onRetry={() => explanation.refetch()} />
+        <ErrorState
+          error={explanation.error}
+          onRetry={() => explanation.refetch()}
+        />
       ) : (
         e && (
           <>
-            <Card className="border-l-4" style={{ borderLeftColor: "var(--status-serious)" }}>
+            <Card
+              className="border-l-4"
+              style={{ borderLeftColor: "var(--status-serious)" }}
+            >
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <LightbulbIcon className="size-4" />
@@ -196,10 +310,16 @@ export function AnomalyDetailPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Observed vs usual level</CardTitle>
-                  <CardDescription>Reference computed from this merchant's own history</CardDescription>
+                  <CardDescription>
+                    Reference computed from this merchant's own history
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ObservedVsReference observed={e.observed_value} reference={e.reference_value} indicator={e.affected_indicator} />
+                  <ObservedVsReference
+                    observed={e.observed_value}
+                    reference={e.reference_value}
+                    indicator={e.affected_indicator}
+                  />
                 </CardContent>
               </Card>
               <Card>
@@ -218,7 +338,9 @@ export function AnomalyDetailPage() {
                       ))}
                     </ol>
                   ) : (
-                    <p className="text-sm text-muted-foreground">No single dominant factor.</p>
+                    <p className="text-sm text-muted-foreground">
+                      No single dominant factor.
+                    </p>
                   )}
                 </CardContent>
               </Card>
@@ -226,20 +348,29 @@ export function AnomalyDetailPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Merchant activity around the event</CardTitle>
-                <CardDescription>Two weeks before to one week after; anomalous days are marked</CardDescription>
+                <CardDescription>
+                  Two weeks before to one week after; anomalous days are marked
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {trend.isPending ? (
                   <Skeleton className="h-64 w-full" />
                 ) : trend.isError ? (
-                  <ErrorState compact error={trend.error} onRetry={() => trend.refetch()} />
+                  <ErrorState
+                    compact
+                    error={trend.error}
+                    onRetry={() => trend.refetch()}
+                  />
                 ) : (
                   trend.data && (
                     <TrendChart
                       items={trend.data.items}
                       metric={metricFor(e.affected_indicator)}
                       granularity="daily"
-                      highlight={{ start: a!.period.start_date ?? "", end: a!.period.end_date ?? a!.period.start_date ?? "" }}
+                      highlight={{
+                        start: a!.period.start_date ?? "",
+                        end: a!.period.end_date ?? a!.period.start_date ?? "",
+                      }}
                     />
                   )
                 )}

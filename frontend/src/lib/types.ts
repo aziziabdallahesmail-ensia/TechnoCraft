@@ -2,10 +2,7 @@
 // Amounts are exact decimal strings in JSON (Pydantic Decimal).
 
 export type Dimension =
-  | "merchant_id"
-  | "merchant_category"
-  | "payment_channel"
-  | "transaction_status"
+  "merchant_id" | "merchant_category" | "payment_channel" | "transaction_status"
 export type Granularity = "daily" | "hourly"
 export type SourceSplit = "train" | "test" | "live"
 export type AnomalyType =
@@ -166,6 +163,41 @@ export interface Anomaly {
   anomaly_type: AnomalyType
   score: number
   criticality: Criticality
+  run_id?: string | null
+  cutoff?: string | null
+}
+
+export interface DetectionStatus {
+  mode: "database" | "artifacts"
+  state: string
+  pending: boolean
+  worker_state: string | null
+  error_code: string | null
+  completed_through: string | null
+  target_cutoff: string
+  completed_at: string | null
+  run_id: string | null
+  training_cutoff: string | null
+  reference_update_required: number
+}
+
+export interface TransactionDetection {
+  state:
+    | "pending"
+    | "awaiting_day_close"
+    | "evaluated"
+    | "excluded_model_input"
+    | "reference_update_required"
+    | "evaluation_only"
+  unit: "merchant_day"
+  day: string | null
+  run_id: string | null
+  result: {
+    score: number
+    is_anomaly: boolean
+    episode_id: string | null
+    signal: string | null
+  } | null
 }
 
 export interface AnomalyExplanation {

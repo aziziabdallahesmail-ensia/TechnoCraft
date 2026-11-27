@@ -76,6 +76,9 @@ def initialize(settings: Settings, directory: Path = DATA_DIR):
         if not fitted:
             store.save_artifact(artifact)
         Features(settings.setup_database_url, artifact, initialize=True)
+        from .detection_features import DetectionFeatures
+
+        DetectionFeatures(store, settings.version, initialize=True)
         store.secure_feature_tables()
         print("Preprocessing artifact and Feast definitions ready", flush=True)
         register(settings)
@@ -98,6 +101,8 @@ def main():
         "status",
         "profile-once",
         "profile-worker",
+        "detect-once",
+        "detection-worker",
     ):
         sub.add_parser(name)
     loader = sub.add_parser("load-data")
@@ -113,6 +118,13 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     try:
         settings = Settings.from_env()
+        if args.command in ("detect-once", "detection-worker"):
+            from .detection_worker import run
+
+            result = run(settings, once=args.command == "detect-once")
+            if result:
+                print(json.dumps(result))
+            return 0
         if args.command in ("profile-once", "profile-worker"):
             from .profiling_worker import run
 
@@ -184,6 +196,9 @@ def main():
                 from .feature_store import Features
 
                 Features(dsn, store.artifact(settings.version), initialize=True)
+                from .detection_features import DetectionFeatures
+
+                DetectionFeatures(store, settings.version, initialize=True)
                 store.secure_feature_tables()
                 print("Feast registry and stores initialized")
             elif args.command == "status":

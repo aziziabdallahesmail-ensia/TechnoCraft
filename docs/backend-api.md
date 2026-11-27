@@ -154,9 +154,11 @@ is undefined. `previous_period` makes the comparison dates explicit.
 | `GET /filters` | Distinct merchant/category/channel/status/split values matching the selected filters |
 | `GET /data/status` | Effective filters, coverage, and data freshness |
 | `GET /anomalies` | AI-engine anomaly episodes, highest score first; merchant/category/split/date/type/criticality filters and pagination |
-| `GET /anomalies/{id}` | One episode (e.g. `EP-0001`); 404 if unknown |
+| `GET /anomalies/{id}` | One immutable run-scoped episode (`{run_uuid}:EP-0001`); 404 if unknown |
 | `GET /anomalies/{id}/explanation` | Grounded EN/FR explanation of the episode's peak day; 404 if unknown |
-| `GET /model` | Selected model, held-out test metrics, and the submission file's row count, flags, and SHA-256 |
+| `GET /model` | Selected model and held-out reference metrics; `submission: null` in live database mode |
+| `GET /detection/status` | Detection heartbeat, pending work, target/completed cutoff, run UUID and reference review count |
+| `GET /transactions/{source_id}/detection` | Inclusion state and the completed merchant-day result, when evaluated |
 
 Summary KPIs are transaction count, total amount, average amount, active merchant
 count, accepted count, declined count, and declined rate. Trends and breakdowns
@@ -177,17 +179,19 @@ returns raw or masked card numbers, fingerprints, database credentials, or raw
 source rows.
 
 Anomalies come from the integrated AI engine (`backend/src/technocraft_backend/ml/`),
-read from `backend/artifacts/merchant_day_scores.csv`; the routes do not touch the
-database. Each item is an *episode*: consecutive flagged days of one merchant, with
+read from the latest successful PostgreSQL detection run. Each item is an *episode*:
+consecutive flagged days of one merchant, with
 its period, `anomaly_type` in the official taxonomy (`DROP_VOLUME`, `SPIKE_AMOUNT`,
 `SPIKE_DECLINED`, `INTERRUPTION`, `ATYPICAL_SURGE`), `score` from 0 to 1 (the engine's
 0–100 peak score divided by 100), `criticality` (`medium`/`high`/`critical`), and the
 optional `engine_signal` (the engine's finer code, e.g. `SURGE_VOLUME`, `DRIFT_DOWN`),
 `days`, category, and split. `payment_channel` and `transaction_status` filters do not
 apply to episodes and are ignored. Lists return `availability: "available"` and the
-real total. If the engine's artifacts are missing, lists fall back to
-`availability: "not_configured"` with `total: null`, and detail/explanation return
-HTTP 503 `detection_unavailable`.
+real total. Before the first successful run, lists return `availability: "not_configured"`
+with `total: null`. Old episode URLs remain available after later runs. Detection uses
+completed Algiers days, including zero-activity days; a transaction contributes to a daily
+result and is not scored independently. See [LIVE_DETECTION.md](LIVE_DETECTION.md) for inclusion
+states, fixed training reference and explicit `DETECTION_RESULTS_SOURCE=artifacts` rollback.
 
 Explanations give the affected indicator, observed and reference values,
 contributing factors with weights, English text (`explanation`) and optional French
@@ -195,10 +199,12 @@ text, recommended action with its owning team, estimated impact in DZD, the
 explained day, the evidence level, and any network incident shared with other
 merchants. The prediction file keeps the engine's 0–100 `anomaly_score`.
 
-Freshness uses processing/publication timestamps and worker heartbeat rather than
+Ingestion freshness uses processing/publication timestamps and worker heartbeat rather than
 the historical transaction date. A heartbeat older than 30 seconds is stale;
 pending publication or unaccounted source rows indicate catching up. `/pipeline/status`
 continues to expose infrastructure diagnostics separately.
+Detection freshness is separate: `/detection/status` reports the detector heartbeat,
+pending source revisions, latest successful run and completed calendar cutoff.
 
 ## Run and verify
 

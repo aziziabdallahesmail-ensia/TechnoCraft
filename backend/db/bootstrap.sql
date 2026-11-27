@@ -162,6 +162,78 @@ create table if not exists pipeline.profiling_memberships (
 );
 create index if not exists profiling_memberships_group_idx
     on pipeline.profiling_memberships (run_id, cluster_id, merchant_id);
+-- Detection input receipts are committed with the CDC ledger, including records the
+-- operational cleaner rejects. The model has its own independent cleaning contract.
+create table if not exists pipeline.detection_revisions (
+    version text primary key references pipeline.artifacts(version),
+    revision bigint not null default 0,
+    completed_revision bigint not null default 0
+);
+create table if not exists pipeline.detection_receipts (
+    version text not null references pipeline.artifacts(version),
+    source_id bigint not null,
+    primary key (version, source_id)
+);
+create table if not exists pipeline.detection_references (
+    version text primary key references pipeline.artifacts(version),
+    cutoff date not null,
+    source_ids bigint[] not null,
+    labels jsonb not null,
+    checksum text not null,
+    created_at timestamptz not null default now()
+);
+create table if not exists pipeline.detection_runs (
+    id uuid primary key,
+    version text not null references pipeline.artifacts(version),
+    revision bigint not null,
+    cutoff date not null,
+    fingerprint text not null,
+    state text not null check (state in ('running', 'completed', 'failed')),
+    created_at timestamptz not null default now(),
+    completed_at timestamptz,
+    lineage jsonb not null,
+    meta jsonb,
+    error_code text
+);
+create index if not exists detection_runs_latest_idx
+    on pipeline.detection_runs (version, completed_at desc) where state = 'completed';
+create table if not exists pipeline.detection_coverage (
+    run_id uuid not null references pipeline.detection_runs(id) on delete cascade,
+    source_id bigint not null,
+    state text not null,
+    merchant_id text,
+    day date,
+    primary key (run_id, source_id)
+);
+create table if not exists pipeline.detection_days (
+    run_id uuid not null references pipeline.detection_runs(id) on delete cascade,
+    merchant_id text not null,
+    day date not null,
+    payload jsonb not null,
+    primary key (run_id, merchant_id, day)
+);
+create table if not exists pipeline.detection_episodes (
+    id text primary key,
+    run_id uuid not null references pipeline.detection_runs(id) on delete cascade,
+    merchant_id text not null,
+    start_date date not null,
+    end_date date not null,
+    score double precision not null,
+    payload jsonb not null,
+    explanation jsonb not null,
+    facts jsonb not null
+);
+create index if not exists detection_episodes_page_idx
+    on pipeline.detection_episodes (run_id, score desc, start_date, id);
+create table if not exists feast_offline.detection_features_v1 (
+    row_key text primary key,
+    run_id uuid not null references pipeline.detection_runs(id) on delete cascade,
+    kind text not null check (kind in ('day', 'transaction')),
+    event_timestamp timestamptz not null,
+    payload jsonb not null
+);
+create index if not exists detection_features_snapshot_idx
+    on feast_offline.detection_features_v1 (run_id, kind);
 create table if not exists pipeline.cdc_heartbeat (
     id integer primary key,
     updated_at timestamptz not null

@@ -21,6 +21,10 @@ Source capture is allowlisted to the two public source tables, `pipeline.cdc_hea
 and `pipeline.debezium_signal`. Consumer subscriptions include only the two source
 topics. Writing cleaned records or Feast values cannot cause another source event.
 The publication and slot have their own names, scoped to this application.
+The connector excludes the generated source `transaction_day` column from capture.
+PostgreSQL logical replication omits generated columns; explicit exclusion also
+keeps incremental snapshot queries aligned with Debezium's schema. The cleaner
+derives the day from `transaction_date`.
 
 ## Local database and startup
 
@@ -52,10 +56,12 @@ The HTTP service no longer depends on a hosted identity provider.
 
 Anomaly/explanation interfaces serve the results of the AI engine in
 `backend/src/technocraft_backend/ml/` (imported from the satim2 work). The engine
-writes merchant-day scores, incidents, and model selection to `backend/artifacts/`
-and the submission to `backend/outputs/y_pred_anomalies.csv`; `anomaly_results.py`
-reads those files only. Anomaly routes never query the database or reinterpret
-training labels as results. See [models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
+receives immutable, model-compatible Feast snapshots from the dedicated detection worker.
+Completed merchant-days, episodes and grounded explanations publish atomically to PostgreSQL;
+anomaly routes read the latest successful run. Official CSV evaluation still writes artifacts
+and the submission; `DETECTION_RESULTS_SOURCE=artifacts` explicitly selects that rollback mode.
+See [LIVE_DETECTION.md](LIVE_DETECTION.md) for scheduling, training-reference and recovery rules,
+[models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
 [models/MODEL_REPORT.md](models/MODEL_REPORT.md) for the engine itself.
 
 ## Merchant profiling service
@@ -186,6 +192,10 @@ already completed version remain idempotent. This rebuild covers the current sta
 of the append-only source, not a reconstruction of deleted historical values.
 
 ### Publication repair
+
+For an explicit local source-amount correction followed by a full rebuild, see
+[database maintenance](database-maintenance.md). Source updates alone do not refresh
+the insert-only processing ledger or existing features.
 
 Ordinary failed publications resume automatically from pending historical rows.
 If an operator deliberately clears Feast online tables while keeping the processing

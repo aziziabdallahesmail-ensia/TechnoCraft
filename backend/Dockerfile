@@ -21,3 +21,9 @@ FROM runtime AS profiling
 ENV NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen --no-dev --extra profiling
 CMD ["uv", "run", "--frozen", "--no-dev", "--no-sync", "--extra", "profiling", "technocraft", "profile-worker"]
+
+FROM runtime AS detection
+ENV NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen --no-dev --extra detection
+CMD ["uv", "run", "--frozen", "--no-dev", "--no-sync", "--extra", "detection", "technocraft", "detection-worker"]

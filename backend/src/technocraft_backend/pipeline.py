@@ -130,6 +130,41 @@ class Pipeline:
                         self._label(conn, event)
                 except InvalidRecord as exc:
                     state, reason = "quarantined", str(exc)
+                # Receipts survive operational rejection and replays. Source IDs, not
+                # operational canonical IDs, define the model's independent input set.
+                if event and event.operation in ("r", "c"):
+                    conn.execute(
+                        "insert into pipeline.detection_revisions(version) values (%s) "
+                        "on conflict do nothing",
+                        (version,),
+                    )
+                    changed = False
+                    if event.table == "training_transactions":
+                        source_id = event.row.get("id")
+                        if isinstance(source_id, int) and not isinstance(source_id, bool):
+                            changed = (
+                                conn.execute(
+                                    "insert into pipeline.detection_receipts(version,source_id) "
+                                    "values (%s,%s) on conflict do nothing returning source_id",
+                                    (version, source_id),
+                                ).fetchone()
+                                is not None
+                            )
+                    else:
+                        changed = (
+                            conn.execute(
+                                "select 1 from pipeline.events where version=%s and topic=%s "
+                                'and partition=%s and "offset"=%s',
+                                (version, topic, partition, offset),
+                            ).fetchone()
+                            is None
+                        )
+                    if changed:
+                        conn.execute(
+                            "update pipeline.detection_revisions set revision=revision+1 "
+                            "where version=%s",
+                            (version,),
+                        )
                 conn.execute(
                     'insert into pipeline.events(version,topic,partition,"offset",'
                     "source_table,state,reason,snapshot,source_time) "

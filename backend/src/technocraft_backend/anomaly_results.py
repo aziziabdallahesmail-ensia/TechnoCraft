@@ -221,6 +221,11 @@ def explanation(anomaly_id: str) -> dict | None:
     # Hour-level context lives in the database; the explanation uses the merchant-day
     # aggregates the engine scored, so no database access is needed here.
     facts = build_facts(day, pd.DataFrame(), episode, incident)
+    return explanation_from_facts(facts, day, ep["peak_date"])
+
+
+def explanation_from_facts(facts, day, peak_date):
+    """Shared presentation mapping; live runs supply the actual scored transaction context."""
     en, fr = render(facts, "en"), render(facts, "fr")
     observed, expected = facts["observed"], facts["expected"]
     indicator = facts["indicator_en"]
@@ -242,9 +247,11 @@ def explanation(anomaly_id: str) -> dict | None:
         "explanation_fr": " ".join([fr["headline"], *fr["details"]]),
         "recommended_action": en["action"],
         "estimated_impact_dzd": Decimal(str(facts["impact_dzd"])) if facts["impact_dzd"] else None,
-        "explained_day": date.fromisoformat(ep["peak_date"]),
+        "explained_day": date.fromisoformat(peak_date),
         "evidence": facts["evidence"],
-        "incident_id": incident["incident_id"] if incident else None,
+        "incident_id": facts.get("incident", {}).get("incident_id")
+        if facts.get("incident")
+        else None,
     }
 
 
