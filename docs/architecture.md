@@ -13,6 +13,7 @@
 | `feast_offline` schema | Versioned historical feature rows |
 | `feast_online` schema | Feast-managed online feature values |
 | `feast_registry` schema | Feast SQL registry and feature definitions |
+| Web console (`frontend/`, nginx) | Operator UI; serves the React build and proxies `/api/*` to FastAPI on the private Compose network |
 | FastAPI | Authenticated monitoring, merchant/transaction browsing, operational status and feature reads |
 | SQLModel / Pydantic | Read-only monitoring queries over private pipeline tables and validated API contracts |
 
@@ -34,7 +35,7 @@ services use `DOCKER_DATABASE_URL` at `postgres:5432/technocraft`, including the
 replication connector. The configured PostgreSQL password is initialized once per
 volume. No Supabase credentials or remote identity configuration are required.
 
-Startup is PostgreSQL/Kafka → healthy Connect → one-shot `initialize` → API/worker.
+Startup is PostgreSQL/Kafka → healthy Connect → one-shot `initialize` → API/worker → web console (after the API is healthy).
 Initialization creates the schema and publication, loads official training CSVs
 only into an empty source table, fits or reuses the immutable artifact, initializes
 Feast, and registers the connector. Repeated initialization preserves data and

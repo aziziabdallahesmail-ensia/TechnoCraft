@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 from .config import Settings, UserError
-from .db import ROOT, Store, preflight
+from .db import DATA_DIR, Store, preflight
 from .preprocessing import RAW_FIELDS, fit
 
 
@@ -44,7 +44,7 @@ def load_data(store: Store, directory: Path):
                     copy.write_row(tuple(row[field] or None for field in RAW_FIELDS) + ("train",))
 
 
-def initialize(settings: Settings, directory: Path = ROOT / "data"):
+def initialize(settings: Settings, directory: Path = DATA_DIR):
     """Idempotent local Compose initialization, before HTTP and worker startup."""
     from .connector import publication, register
     from .feature_store import Features
@@ -99,7 +99,7 @@ def main():
     ):
         sub.add_parser(name)
     loader = sub.add_parser("load-data")
-    loader.add_argument("--directory", type=Path, default=ROOT / "data")
+    loader.add_argument("--directory", type=Path, default=DATA_DIR)
     replay = sub.add_parser("replay", help="Replay retained source topics with a separate group")
     replay.add_argument("--group", required=True)
     snapshot = sub.add_parser("snapshot", help="Request an incremental resnapshot for a rebuild")

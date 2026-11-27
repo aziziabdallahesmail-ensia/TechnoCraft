@@ -6,7 +6,7 @@ FastAPI owns HTTP routing and authentication; SQLModel maps existing private
 pipeline tables and executes monitoring queries; Pydantic validates query models
 and explicit response models. Routes delegate to a read-only analytics service.
 The existing Debezium/Kafka worker and Feast adapters keep their native clients.
-There is no frontend, model execution, or Beyond Detection implementation here.
+The operator console in `frontend/` consumes these endpoints through a same-origin `/api` proxy. There is no model execution or Beyond Detection implementation here.
 
 Monitoring queries read only `pipeline.cleaned_transactions` for the configured
 `PREPROCESSING_VERSION`, so exact duplicates are counted once and quarantined
@@ -159,7 +159,7 @@ continues to expose infrastructure diagnostics separately.
 Use the README's setup/backfill commands first, then:
 
 ```bash
-uv run --env-file .env technocraft serve
+cd backend && uv run --env-file ../.env technocraft serve
 ```
 
 For HTTP calls, pass a credential in the Authorization header. A useful smoke check

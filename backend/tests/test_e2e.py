@@ -10,7 +10,6 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -18,7 +17,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from technocraft_backend.cli import load_data
 from technocraft_backend.config import Settings
 from technocraft_backend.connector import publication, register
-from technocraft_backend.db import Store
+from technocraft_backend.db import DATA_DIR, Store
 from technocraft_backend.feature_store import Features
 from technocraft_backend.monitoring import kafka_lag
 from technocraft_backend.preprocessing import fit
@@ -124,7 +123,7 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
                 "select count(*) as n from public.training_transactions"
             ).fetchone()["n"]
         if not count:
-            load_data(database, Path(__file__).resolve().parents[1] / "data")
+            load_data(database, DATA_DIR)
         artifact = fit(database.training_rows())
         database.save_artifact(artifact)
         features = Features(dsn, artifact, initialize=True)

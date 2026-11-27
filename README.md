@@ -1,182 +1,165 @@
-# SATIM Backend
+# SATIM Payment Anomaly Intelligence Platform
 
-Local **FastAPI + SQLModel + Pydantic** backend using **uv**, Docker PostgreSQL,
-**Debezium + Kafka**, and **Feast**. Source records, processing state, historical
-features, online features, and the feature registry all live in Docker PostgreSQL.
-No Supabase account, API keys, external identity service, or IPv6 connection is
-required.
+A full-stack platform for monitoring merchants' electronic payment activity:
 
-The connector takes an initial database snapshot and captures new committed
-transactions. The worker validates, cleans, deduplicates, produces 28 features,
-and publishes them to Feast. Labels remain independent merchant-day records.
-The API serves metrics, trends, breakdowns, merchants, transactions, and pipeline
-status. Model execution and Beyond Detection extensions remain out of scope;
-anomaly endpoints explicitly report detection as unavailable.
+- **`frontend/`**: operator web console (React + Vite + shadcn/ui), served by nginx.
+- **`backend/`**: FastAPI + SQLModel API, plus a Debezium/Kafka → Python worker → Feast data pipeline.
+- **PostgreSQL** (local Docker): source records, cleaned data, Feast offline/online stores and registry.
+- **`data/`**: the official kickoff CSVs, imported automatically on first start.
 
-## Start the complete local stack
+Everything runs locally with one command. No cloud account, external identity service or remote database is used.
 
-Requirements: Docker Engine and Docker Compose v2 or newer. Python development
-uses uv and Python 3.12. The configured `.env` is private and ignored by Git.
-When starting from a new checkout, copy `.env.example` to `.env` and replace
-`POSTGRES_PASSWORD` and `API_TOKEN`; use the same URL-encoded database password in
-the connection strings. Keep your existing configured `.env` when restarting.
+```
+TechnoCraft/
+├── compose.yaml          # whole stack: postgres, kafka, connect, initialize, backend, worker, frontend
+├── .env.example          # copy to .env (private; never committed)
+├── data/                 # official CSVs (shared, read-only)
+├── backend/              # Python project (uv): src/technocraft_backend, tests, db/bootstrap.sql, Dockerfile
+├── frontend/             # React app: src/, Dockerfile, nginx.conf
+└── docs/                 # architecture, API guide, validation, Decision Log
+```
+
+## 1. Run it
+
+**Requirements:** Docker Engine with Docker Compose v2+. Nothing else is needed for the containers (Node and Python are only needed for local development).
 
 ```bash
+cp .env.example .env        # first time only, then edit the two secrets (see below)
 docker compose up -d --build --wait
 ```
 
-PostgreSQL starts with logical replication enabled. After PostgreSQL and Connect
-are healthy, the one-shot `initialize` service creates the schema/publication,
-imports the official training files only if the source table is empty, fits or
-reuses the frozen preprocessing artifact, initializes Feast, and registers the
-connector. The HTTP API and worker start only after initialization succeeds.
-Repeating the command reuses source data, the artifact, connector offsets, and
-persistent volumes. `initialize` exiting with code 0 is expected.
+Then open **http://127.0.0.1:8080** and sign in with the `API_TOKEN` value from `.env`.
 
-The initial snapshot continues in the background after the API becomes healthy.
-Once caught up, the expected training counts are **24,582 source transactions**,
-**24,429 canonical cleaned transactions**, **153 duplicates**, and **1,890 labels**.
-The provided CSVs are the source for the local database; no remote database is
-contacted or changed. The unlabelled test CSV is not automatically imported.
+First-time `.env` setup: set `API_TOKEN` (at least 16 characters) and `POSTGRES_PASSWORD`, then put the same password in the five `*_DATABASE_URL` lines (URL-encoded if it has special characters). Generate values with:
 
-| Service | Host address |
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # API_TOKEN
+python3 -c "import secrets; print(secrets.token_hex(16))"       # POSTGRES_PASSWORD
+```
+
+> The password is applied only when the PostgreSQL volume is **first created**. Changing it later in `.env` does not change the existing database. To start over, run `docker compose down -v`, which **deletes all local data**.
+
+> On Ubuntu with the **snap** Docker package, the Compose command may be `docker-compose` or `snap run docker.compose` instead of `docker compose`.
+
+What happens on start: PostgreSQL, Kafka and Kafka Connect start first. Then the one-shot `initialize` service creates the schema, imports the official training CSVs (only into an empty database), fits the preprocessing artifact, sets up Feast and registers the Debezium connector. It exits with code 0, which is expected. After that the API, the worker and the web console start. The worker then cleans and publishes the snapshot in the background. The header badge shows **Catching up** until this finishes (a few minutes), then **Live**. Expected totals once caught up: **24,582** source transactions, **24,429** clean transactions, **153** duplicates and **1,890** labels.
+
+| Service | Address (localhost only) |
 | --- | --- |
-| Backend | `http://127.0.0.1:8000` |
+| **Web console** | **http://127.0.0.1:8080** |
+| Backend API | http://127.0.0.1:8000 (also reachable as `/api/*` through the console) |
 | PostgreSQL | `127.0.0.1:55432`, database `technocraft`, user `postgres` |
-| Kafka | `127.0.0.1:59092` |
-| Kafka Connect | `http://127.0.0.1:18083` |
+| Kafka / Kafka Connect | `127.0.0.1:59092` / `http://127.0.0.1:18083` |
 
-All exposed ports bind to localhost. Container-to-container connections use
-`postgres:5432`, `kafka:9092`, and `connect:8083` on the private Compose network.
+Everyday commands:
 
 ```bash
-docker compose ps -a
-docker compose logs --tail=40 initialize worker
-docker compose exec backend uv run --frozen --no-dev technocraft status
+docker compose ps -a                                  # service states
+docker compose logs --tail=50 -f worker backend       # follow processing / API logs
+docker compose stop                                   # stop, keep data
+docker compose up -d --wait                           # resume
+docker compose up -d --build --wait frontend          # rebuild only the web console
+docker compose exec backend uv run --frozen --no-dev technocraft status   # pipeline counts
 ```
 
-`GET /healthz` is unauthenticated process liveness. Other endpoints require
-`Authorization: Bearer <API_TOKEN>`. For a credential-safe status check on the host:
+Data is kept in the Docker volumes `technocraft_postgres-data` and `technocraft_kafka-data` between runs.
+
+## 2. Web console: features
+
+All numbers on screen are computed live by the backend from the cleaned database. The frontend computes no metrics of its own.
+
+| # | Feature | Where | Backend endpoints |
+| --- | --- | --- | --- |
+| 1 | **Network dashboard**: transactions, total value, average amount, active merchants and rejection rate, each compared with the previous equal-length period. Activity trend (daily or hourly; count, value, average, rejected, rejection rate). Breakdowns by channel, category and outcome. Merchant watchlist ranked by rejection rate. | `/` | `/dashboard/summary`, `/dashboard/trends`, `/dashboard/breakdown` |
+| 2 | **Global filters**: merchant, date range (calendar + presets: 7/14/30/90 days, whole dataset), category, payment channel, status and data split (train/test/live). Reset button with active-filter count, and removable filter chips. Clicking a breakdown bar applies that filter. | every screen | `/filters` |
+| 3 | **Merchant directory**: search by ID (debounced), sort by ID/transactions/value/last activity, pagination with page size, inactive-merchant badge, CSV export of the current page | `/merchants` | `/merchants` |
+| 4 | **Merchant detail**: KPIs vs previous period, activity trend, channel and status breakdowns, latest transactions (opens the detail panel), link to all of the merchant's transactions | `/merchants/:id` | `/merchants/{id}`, `/dashboard/trends`, `/transactions` |
+| 5 | **Transaction explorer**: filtered, sortable, paginated table with quality-flag and pending-publication badges. Detail panel shows processing state, duplicate resolution, quarantine reason, plain-language quality flags and the 28 model features from the Feast online store. Find a record by source ID. Each open record has a shareable URL (`?tx=`). CSV export. | `/transactions` | `/transactions`, `/transactions/{id}`, `/transactions/{id}/features` |
+| 6 | **Anomaly explorer**: merchant, period, type, continuous score and criticality, filterable by type, criticality and all global filters, sorted most critical first. Includes the anomaly taxonomy (S1–S5). | `/anomalies` | `/anomalies` |
+| 7 | **Explanation page**: plain-language explanation, observed value vs the merchant's historical reference (with % difference), ranked contributing factors, an activity chart around the event with the anomalous days marked, and links to the supporting transactions and the merchant | `/anomalies/:id` | `/anomalies/{id}`, `/anomalies/{id}/explanation`, `/dashboard/trends` |
+| 8 | **Protected operator access**: sign-in screen and a route guard on every other screen. The token is verified against the backend before access is granted. A 401 from any request signs the operator out and explains why. Sign-out is in the sidebar. | `/login` | `/auth/me` |
+| 9 | **Connected navigation and refresh**: filters stay in the URL and carry across every link, so they survive reloads and can be shared. Breadcrumbs. A manual **Refresh** button and **auto-refresh** (off / 30 s / 1 min / 5 min, remembered). A **data freshness** badge (Live / Catching up / Stale / No data) whose tooltip shows the latest transaction, last processed, last published, worker heartbeat and when the screen was last updated. | header | `/data/status` |
+| 10 | **Reliable interface states**: skeleton loaders. Empty states with guidance. Error states with Retry. An "unavailable" state for 503 or an unreachable backend. A stale-data banner that keeps the last good data when a refresh fails. Responsive layout (collapsible sidebar, phone-width layout). Keyboard-operable rows, sort headers and menus, ARIA labels, light/dark theme (press `d` or use the header button). | everywhere | — |
+
+Additional features:
+
+- **Pipeline status page** (`/system`): backfill progress, change-capture connector, Kafka lag, replication slot, worker heartbeat, clean, duplicate, quarantined and pending counts, p95 processing latency, and the frozen feature schema with its category mapping (`/pipeline/status`, `/features/schema`).
+- **Anomaly attention strip** on the overview and merchant pages: the top 3 most critical anomalies, with a link to review all of them.
+- **CSV export** of the merchant and transaction tables.
+- **Privacy and wording rules:** no card numbers (raw or masked) are ever requested or shown, and the interface uses operational wording only. The word "fraud" appears nowhere in the UI.
+
+### Look and feel
+
+- **Theme:** dark by default (near-black canvas, graphite cards). Data is shown in **green** and actions and alerts in deep **SATIM red**. A light theme is available from the header button (or press `d`), and the choice is remembered.
+- **Typography:** Montserrat with tabular figures. The interface scales up on laptop and desktop screens: 17px base from 1280px wide (e.g. 15.6" laptops) and 18px from 1700px.
+- **Card layout:** the overview is a grid of cards. Transaction activity has daily bars, busiest day and active merchants. Value processed has the average, previous period and accepted share. Rejection watch ranks payment channels by rejection rate and filters on click. Below them: the activity trend, transaction outcomes, where activity comes from, and the merchant watchlist.
+- **Motion:** staggered card entrance, numbers that count up, bars and meters that grow, charts that draw in, a soft glow that follows the cursor on cards, a live heartbeat line in the data-freshness badge, and an animated payment network behind the sign-in screen (green pulses are payments, red ones are rejections). All animations turn off automatically when the operating system's "reduce motion" setting is on.
+
+### About the anomaly screens (current state)
+
+The backend does not yet contain the detection model. `/anomalies` returns `availability: "not_configured"`, and anomaly details return HTTP 503 `detection_unavailable`. The console shows a clear **"Anomaly detection engine not connected"** state for this. It never shows training labels as detections. Both anomaly screens are fully built against the backend's response contract (`Anomaly`, `AnomalyExplanation` in `backend/src/technocraft_backend/schemas.py`), so detections and explanations appear without frontend changes once the model fills those endpoints.
+
+## 3. Development
+
+**Frontend** (hot reload, proxies `/api` to the backend on port 8000):
 
 ```bash
-uv run --env-file .env python - <<'PYTHON'
-import os
-import httpx
-response = httpx.get(
-    "http://127.0.0.1:8000/pipeline/status",
-    headers={"Authorization": "Bearer " + os.environ["API_TOKEN"]},
-    timeout=15,
-)
-response.raise_for_status()
-print(response.json())
-PYTHON
+docker compose up -d --wait backend worker   # backend stack running
+cd frontend && npm install && npm run dev     # http://localhost:5173
+npm run lint && npm run build                 # checks
 ```
 
-## Configuration
+**Backend** (Python 3.12 + uv; run from `backend/`):
+
+```bash
+cd backend
+uv sync --frozen
+uv run pytest -q -m 'not e2e'
+uv run ruff check src tests && uv run ruff format --check src tests
+```
+
+To run the API on the host instead of in Docker: `docker compose stop backend`, then from `backend/` run `uv run --env-file ../.env technocraft serve`. The CSVs are found in the root `data/` folder automatically; override with `TECHNOCRAFT_DATA_DIR`.
+
+Database integration tests need `TEST_DATABASE_URL` pointing to a disposable PostgreSQL database named `technocraft_test*`. The opt-in end-to-end test needs `E2E_DATABASE_URL` pointing to a disposable `technocraft_e2e*` database. Both refuse other database names. See [validation](docs/validation.md) for details.
+
+## 4. Configuration (`.env`)
 
 | Variable | Purpose |
 | --- | --- |
-| `POSTGRES_PASSWORD` | Password used when creating the local PostgreSQL volume |
-| `POSTGRES_DB` | Local database name, default `technocraft` |
-| `DATABASE_URL` | Host-side runtime connection at `127.0.0.1:55432` |
-| `SETUP_DATABASE_URL` | Host-side schema owner connection |
-| `CDC_DATABASE_URL` | Host-side direct replication preflight connection |
-| `API_DATABASE_URL` | Host-side HTTP database connection |
-| `DOCKER_DATABASE_URL` | Internal `postgres:5432` connection used by all Compose application services |
-| `API_TOKEN` | Private API credential; preserved during this migration |
-| `CORS_ORIGINS` | Optional comma-separated exact browser origins |
-| `POSTGRES_PORT`, `API_PORT`, `KAFKA_PORT`, `CONNECT_PORT` | Optional host-port overrides |
+| `API_TOKEN` | Operator/API credential (≥ 16 chars). Used to sign in to the console. |
+| `POSTGRES_PASSWORD`, `POSTGRES_DB` | Local PostgreSQL credentials (applied when the volume is created) |
+| `DOCKER_DATABASE_URL` | Connection used by all containers (`postgres:5432`) |
+| `DATABASE_URL`, `SETUP_DATABASE_URL`, `CDC_DATABASE_URL`, `API_DATABASE_URL` | Host-side connections (`127.0.0.1:55432`) for running the backend outside Docker |
+| `WEB_PORT`, `API_PORT`, `POSTGRES_PORT`, `KAFKA_PORT`, `CONNECT_PORT` | Host port overrides (defaults 8080, 8000, 55432, 59092, 18083) |
+| `CORS_ORIGINS` | Only needed if a browser calls the API directly. The bundled console uses its `/api` proxy instead. |
+| `PREPROCESSING_VERSION`, `KAFKA_*`, `DEBEZIUM_*` | Pipeline versioning and stream names (defaults are fine) |
 
-The actual `.env` contains generated local database credentials and no Supabase
-credentials. Host URLs and `DOCKER_DATABASE_URL` refer to the same database with
-different hostnames/ports. Local development uses `sslmode=disable` on loopback
-and the private Docker network. PostgreSQL passwords are initialized when the
-volume is first created; changing only `.env` does not change an existing role's
-password. Keep the database password and all URL passwords consistent.
+## 5. Backend API
 
-Docker volumes `technocraft_postgres-data` and `technocraft_kafka-data` preserve
-records, features, source offsets, and connector state. Stop and resume with:
-
-```bash
-docker compose stop
-docker compose up -d --wait
-```
-
-For schema/data recovery and explicit reprocessing, see
-[architecture and recovery](docs/architecture.md). For a connector preflight:
-
-```bash
-docker compose exec backend uv run --frozen --no-dev technocraft preflight
-```
-
-## API
+`GET /healthz` is public. Every other endpoint needs `Authorization: Bearer <API_TOKEN>`.
 
 | Endpoint | Result |
 | --- | --- |
-| `GET /healthz` | Process liveness |
-| `GET /auth/me` | Authenticated local backend identity |
-| `GET /pipeline/status` | Processing totals, backfill state, lag, worker, connector, and replication slot |
-| `GET /features/schema` | Ordered features, category mappings, and artifact checksum |
-| `GET /transactions/{id}/features` | Processing state, canonical ID, quality flags, and Feast features |
-| `GET /dashboard/summary` | Current/previous metrics and percentage changes |
-| `GET /dashboard/trends` | Zero-filled daily/hourly activity |
-| `GET /dashboard/breakdown` | Metrics grouped by merchant, category, channel, or status |
+| `GET /auth/me` | Authenticated operator identity |
+| `GET /dashboard/summary` · `/dashboard/trends` · `/dashboard/breakdown` | KPIs with period comparison · zero-filled daily/hourly series · grouped metrics |
 | `GET /merchants`, `GET /merchants/{id}` | Merchant directory and detail |
-| `GET /transactions`, `GET /transactions/{id}` | Canonical transaction browsing and source-ID resolution |
-| `GET /filters`, `GET /data/status` | Filter values, coverage, and freshness |
-| `GET /anomalies` | Explicit detection-unavailable state |
-| `GET /anomalies/{id}`, `GET /anomalies/{id}/explanation` | HTTP 503 until model integration |
+| `GET /transactions`, `GET /transactions/{id}` | Clean transaction browsing, and source-ID resolution (duplicates and quarantine) |
+| `GET /transactions/{id}/features` | Processing state, quality flags and Feast features |
+| `GET /filters`, `GET /data/status` | Filter values, coverage, freshness |
+| `GET /anomalies`, `/anomalies/{id}`, `/anomalies/{id}/explanation` | Detection contract (currently "unavailable") |
+| `GET /pipeline/status`, `GET /features/schema` | Pipeline health, feature schema |
 
-Card identifiers and credentials are excluded from product responses. An unknown
-or unprocessed transaction ID returns 404; duplicate IDs resolve to the canonical
-record. See [the API guide](docs/backend-api.md) for filters and metric definitions.
+Filters, metric definitions and conventions are in [the API guide](docs/backend-api.md). Architecture, recovery and the Decision Log are in [docs/](docs/).
 
-## Python development and verification
+## 6. Troubleshooting
 
-```bash
-uv sync --frozen
-uv run pytest -q -m 'not e2e'
-uv run ruff check src tests
-uv run ruff format --check src tests
-```
-
-This workspace uses `.venv-backend` for backend development; prefix uv commands
-with `UV_PROJECT_ENVIRONMENT=.venv-backend` to preserve the existing data environment.
-To run the API directly on the host, stop its container and keep the other services
-running:
-
-```bash
-docker compose stop backend
-uv run --env-file .env technocraft serve
-```
-
-Database integration tests require `TEST_DATABASE_URL` pointing to a disposable
-PostgreSQL database named `technocraft_test*`. They reset only that test database's
-application schemas and source tables; never use the main `technocraft` database.
-For example, the isolated test container in this workspace exposes port 55439.
-
-The opt-in end-to-end test requires a **disposable** local database named
-`technocraft_e2e*`, with no worker already running against that test database.
-It can share the local PostgreSQL server, Kafka broker, and Connect service:
-the test derives unique topic/group/connector/slot/publication names from its
-own database name, so it cannot consume or overwrite the main pipeline's state.
-Create the disposable database with `createdb` or use a separate Compose project.
-
-Set `E2E_DATABASE_URL` to that database's localhost connection, then run:
-
-```bash
-uv run pytest -q -s tests/test_e2e.py
-```
-
-Kafka and Connect default to localhost ports 59092 and 18083. Override
-`E2E_KAFKA_BOOTSTRAP_SERVERS` and `E2E_KAFKA_CONNECT_URL` when using a separate
-Compose project. The test checks the official snapshot, concurrent inserts,
-live latency, hard restart, and Kafka replay. It rejects non-local databases
-and names outside `technocraft_e2e*`; all arrival fixtures remain in that
-separate database. Remove its test connector/slot before deleting its database.
-
-See [verification results](docs/validation.md) and the
-[Decision Log](docs/decision-log.md) for recorded checks and design choices.
+| Symptom | Fix |
+| --- | --- |
+| `Set POSTGRES_PASSWORD in .env` (or similar) on `up` | `.env` is missing or incomplete. Copy `.env.example` and fill it in. |
+| Console says "Monitoring service unreachable" | Check `docker compose ps -a` and `docker compose logs backend`. |
+| Badge stays **Catching up** / totals still growing | Normal during the first import. Watch `docker compose logs -f worker` or the Pipeline status page. |
+| Sign-in says the token was not accepted | Use the exact `API_TOKEN` from `.env`. If you changed it, restart: `docker compose up -d --wait`. |
+| Database password errors after editing `.env` | The volume keeps its original password. Restore it, or reset with `docker compose down -v` (**deletes all data**). |
+| Port already in use | Set `WEB_PORT` / `API_PORT` / … in `.env`. |
 
 ---
 

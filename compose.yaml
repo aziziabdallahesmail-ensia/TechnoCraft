@@ -1,7 +1,9 @@
 name: technocraft
 
 x-backend: &backend
-  build: .
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
   image: technocraft-backend:local
   environment: &backend-env
     DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}
@@ -120,6 +122,14 @@ services:
       connect: {condition: service_healthy}
     restart: unless-stopped
     stop_grace_period: 30s
+
+  frontend:
+    build: ./frontend
+    image: technocraft-frontend:local
+    depends_on:
+      backend: {condition: service_healthy}
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
+    restart: unless-stopped
 
 volumes:
   postgres-data:

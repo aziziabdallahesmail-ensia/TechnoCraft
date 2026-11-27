@@ -1,15 +1,14 @@
 import csv
 import os
-from pathlib import Path
 
 import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict
 
-from technocraft_backend.db import Store
+from technocraft_backend.db import DATA_DIR, Store
 from technocraft_backend.preprocessing import fit
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+DATA = DATA_DIR
 
 
 @pytest.fixture(scope="session")

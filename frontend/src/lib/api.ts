@@ -1,0 +1,172 @@
+// Thin fetch client for the FastAPI backend.
+// The browser always calls the same origin under /api; Vite (dev) and nginx
+// (Docker) proxy it to the backend, so no CORS configuration is needed.
+
+import type {
+  ActivityFilters,
+  AnomalyExplanation,
+  Anomaly,
+  AnomalyList,
+  Breakdown,
+  Context,
+  Dimension,
+  FeatureSchema,
+  FilterOptions,
+  Granularity,
+  MerchantDetail,
+  MerchantList,
+  Operator,
+  PipelineStatus,
+  Summary,
+  TransactionDetail,
+  TransactionFeatures,
+  TransactionList,
+  Trends,
+} from "@/lib/types"
+
+export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api"
+
+/** Error categories that drive the interface states (error / unavailable / auth). */
+export type ApiErrorKind = "unauthorized" | "not_found" | "invalid" | "unavailable" | "server" | "network"
+
+export class ApiError extends Error {
+  status: number
+  kind: ApiErrorKind
+  code?: string
+
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.kind =
+      status === 0
+        ? "network"
+        : status === 401
+          ? "unauthorized"
+          : status === 404
+            ? "not_found"
+            : status === 422
+              ? "invalid"
+              : status === 503 || status === 502 || status === 504
+                ? "unavailable"
+                : "server"
+  }
+}
+
+type Query = Record<string, string | number | boolean | null | undefined>
+
+function toSearch(params?: Query) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ""
+}
+
+function messageFrom(detail: unknown): { message: string; code?: string } {
+  if (!detail) return { message: "Request failed" }
+  if (typeof detail === "string") return { message: detail }
+  if (Array.isArray(detail)) {
+    // FastAPI validation errors
+    const first = detail[0] as { msg?: string; loc?: unknown[] } | undefined
+    const field = first?.loc?.slice(-1)[0]
+    return { message: first?.msg ? `${field ? `${String(field)}: ` : ""}${first.msg}` : "Invalid request" }
+  }
+  if (typeof detail === "object") {
+    const value = detail as { message?: string; code?: string }
+    return { message: value.message ?? "Request failed", code: value.code }
+  }
+  return { message: String(detail) }
+}
+
+let unauthorizedHandler: (() => void) | null = null
+export function onUnauthorized(handler: (() => void) | null) {
+  unauthorizedHandler = handler
+}
+
+export async function request<T>(
+  path: string,
+  { token, params, signal }: { token: string | null; params?: Query; signal?: AbortSignal }
+): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}${toSearch(params)}`, {
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal,
+    })
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error
+    throw new ApiError(0, "The monitoring service cannot be reached")
+  }
+  if (!response.ok) {
+    let body: { detail?: unknown } | null
+    try {
+      body = await response.json()
+    } catch {
+      body = null
+    }
+    const { message, code } = messageFrom(body?.detail)
+    const error = new ApiError(response.status, message, code)
+    if (response.status === 401 && token) unauthorizedHandler?.()
+    throw error
+  }
+  return (await response.json()) as T
+}
+
+export interface Paging {
+  limit?: number
+  offset?: number
+}
+
+export function createApi(token: string | null) {
+  const get = <T,>(path: string, params?: Query, signal?: AbortSignal) =>
+    request<T>(path, { token, params, signal })
+  const f = (filters: ActivityFilters) => filters as Query
+  return {
+    health: (signal?: AbortSignal) => get<{ status: string }>("/healthz", undefined, signal),
+    me: (signal?: AbortSignal) => get<Operator>("/auth/me", undefined, signal),
+    dataStatus: (filters: ActivityFilters, signal?: AbortSignal) =>
+      get<Context>("/data/status", f(filters), signal),
+    filterOptions: (filters: ActivityFilters, signal?: AbortSignal) =>
+      get<FilterOptions>("/filters", f(filters), signal),
+    summary: (filters: ActivityFilters, signal?: AbortSignal) =>
+      get<Summary>("/dashboard/summary", f(filters), signal),
+    trends: (filters: ActivityFilters, granularity: Granularity, signal?: AbortSignal) =>
+      get<Trends>("/dashboard/trends", { ...f(filters), granularity }, signal),
+    breakdown: (filters: ActivityFilters, group_by: Dimension, paging: Paging = {}, signal?: AbortSignal) =>
+      get<Breakdown>("/dashboard/breakdown", { ...f(filters), group_by, ...paging }, signal),
+    merchants: (
+      filters: ActivityFilters,
+      options: { q?: string; sort_by?: string; order?: "asc" | "desc" } & Paging,
+      signal?: AbortSignal
+    ) => get<MerchantList>("/merchants", { ...f(filters), ...options }, signal),
+    merchant: (id: string, filters: ActivityFilters, signal?: AbortSignal) =>
+      get<MerchantDetail>(`/merchants/${encodeURIComponent(id)}`, f({ ...filters, merchant_id: null }), signal),
+    transactions: (
+      filters: ActivityFilters,
+      options: { sort_by?: string; order?: "asc" | "desc" } & Paging,
+      signal?: AbortSignal
+    ) => get<TransactionList>("/transactions", { ...f(filters), ...options }, signal),
+    transaction: (id: number, signal?: AbortSignal) =>
+      get<TransactionDetail>(`/transactions/${id}`, undefined, signal),
+    transactionFeatures: (id: number, signal?: AbortSignal) =>
+      get<TransactionFeatures>(`/transactions/${id}/features`, undefined, signal),
+    anomalies: (
+      filters: ActivityFilters,
+      options: { anomaly_type?: string | null; criticality?: string | null } & Paging,
+      signal?: AbortSignal
+    ) => get<AnomalyList>("/anomalies", { ...f(filters), ...options }, signal),
+    anomaly: (id: string, signal?: AbortSignal) =>
+      get<Anomaly>(`/anomalies/${encodeURIComponent(id)}`, undefined, signal),
+    explanation: (id: string, signal?: AbortSignal) =>
+      get<AnomalyExplanation>(`/anomalies/${encodeURIComponent(id)}/explanation`, undefined, signal),
+    pipelineStatus: (signal?: AbortSignal) => get<PipelineStatus>("/pipeline/status", undefined, signal),
+    featureSchema: (signal?: AbortSignal) => get<FeatureSchema>("/features/schema", undefined, signal),
+  }
+}
+
+export type Api = ReturnType<typeof createApi>

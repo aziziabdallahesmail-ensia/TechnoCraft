@@ -1,5 +1,6 @@
 """PostgreSQL storage and transactional processing state."""
 
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -13,6 +14,12 @@ from .config import UserError
 from .preprocessing import Artifact
 
 ROOT = Path(__file__).resolve().parents[2]
+# Official CSVs live in the repository-level `data/` folder (shared by the whole
+# platform); the container copies them to /app/data. TECHNOCRAFT_DATA_DIR overrides.
+DATA_DIR = Path(
+    os.environ.get("TECHNOCRAFT_DATA_DIR")
+    or (ROOT / "data" if (ROOT / "data").is_dir() else ROOT.parent / "data")
+)
 
 
 class Store:
