@@ -96,6 +96,8 @@ def main():
         "connector",
         "worker",
         "status",
+        "profile-once",
+        "profile-worker",
     ):
         sub.add_parser(name)
     loader = sub.add_parser("load-data")
@@ -111,6 +113,13 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     try:
         settings = Settings.from_env()
+        if args.command in ("profile-once", "profile-worker"):
+            from .profiling_worker import run
+
+            result = run(settings, once=args.command == "profile-once")
+            if result:
+                print(json.dumps(result))
+            return 0
         if args.command == "initialize":
             initialize(settings)
             return 0

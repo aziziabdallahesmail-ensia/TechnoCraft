@@ -4,7 +4,7 @@ from datetime import date as CalendarDate
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Column, DateTime, Numeric
+from sqlalchemy import BigInteger, Column, DateTime, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -56,6 +56,7 @@ class WorkerState(SQLModel, table=True):
     version: str
     heartbeat_at: datetime = Field(sa_column=Column(DateTime(timezone=True)))
     state: str
+    error_code: str | None = None
 
 
 class SourceTransaction(SQLModel, table=True):
@@ -64,3 +65,41 @@ class SourceTransaction(SQLModel, table=True):
 
     # Only count source records to detect an ingestion backlog. No card field is mapped.
     id: int = Field(primary_key=True)
+
+
+class ProfilingRun(SQLModel, table=True):
+    __tablename__ = "profiling_runs"
+    __table_args__ = {"schema": "pipeline"}
+
+    id: int | None = Field(default=None, sa_column=Column(BigInteger, primary_key=True))
+    version: str
+    fingerprint: str
+    state: str
+    start_date: CalendarDate
+    end_date: CalendarDate
+    cutoff_at: datetime = Field(sa_column=Column(DateTime(timezone=True)))
+    created_at: datetime = Field(sa_column=Column(DateTime(timezone=True)))
+    config: dict = Field(sa_column=Column(JSONB))
+    quality: dict = Field(sa_column=Column(JSONB))
+    cluster_count: int
+    merchant_count: int
+    duration_ms: int
+
+
+class ProfilingCluster(SQLModel, table=True):
+    __tablename__ = "profiling_clusters"
+    __table_args__ = {"schema": "pipeline"}
+
+    run_id: int = Field(primary_key=True)
+    cluster_id: int = Field(primary_key=True)
+    payload: dict = Field(sa_column=Column(JSONB))
+
+
+class ProfilingMember(SQLModel, table=True):
+    __tablename__ = "profiling_memberships"
+    __table_args__ = {"schema": "pipeline"}
+
+    run_id: int = Field(primary_key=True)
+    merchant_id: str = Field(primary_key=True)
+    cluster_id: int | None = None
+    payload: dict = Field(sa_column=Column(JSONB))

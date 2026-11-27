@@ -14,6 +14,9 @@ dependencies = [
     "uvicorn==0.54.0",
 ]
 
+[project.optional-dependencies]
+profiling = ["tslearn==0.10.0"]
+
 [project.scripts]
 technocraft = "technocraft_backend.cli:main"
 
@@ -30,6 +33,7 @@ markers = [
     "integration: requires TEST_DATABASE_URL",
     "e2e: requires the local Docker stack",
     "ml: requires the AI-engine extras in requirements-ml.txt",
+    "profiling: requires the profiling optional dependency",
 ]
 
 [tool.ruff]

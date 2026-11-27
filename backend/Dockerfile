@@ -1,6 +1,6 @@
 # Build context: repository root (see compose.yaml), so the shared data/ folder is available.
 FROM ghcr.io/astral-sh/uv:0.12.5 AS uv
-FROM python:3.12.14-slim-bookworm
+FROM python:3.12.14-slim-bookworm AS runtime
 COPY --from=uv /uv /uvx /usr/local/bin/
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 PATH="/app/.venv/bin:$PATH" \
     TECHNOCRAFT_DATA_DIR=/app/data
@@ -14,4 +14,10 @@ COPY data ./data
 COPY backend/artifacts ./artifacts
 COPY backend/outputs ./outputs
 RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen --no-dev
-CMD ["uv", "run", "--frozen", "--no-dev", "technocraft", "serve", "--host", "0.0.0.0"]
+# Images already contain the locked environment; startup must not rebuild/download packages.
+CMD ["uv", "run", "--frozen", "--no-dev", "--no-sync", "technocraft", "serve", "--host", "0.0.0.0"]
+
+FROM runtime AS profiling
+ENV NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+RUN --mount=type=cache,id=technocraft-uv,target=/root/.cache/uv uv sync --frozen --no-dev --extra profiling
+CMD ["uv", "run", "--frozen", "--no-dev", "--no-sync", "--extra", "profiling", "technocraft", "profile-worker"]

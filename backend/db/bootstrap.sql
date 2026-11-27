@@ -127,6 +127,41 @@ create table if not exists pipeline.worker_state (
     retry_count integer not null default 0,
     error_code text
 );
+-- Profiling snapshots are separate from the immutable preprocessing/AI artifacts.
+create table if not exists pipeline.profiling_runs (
+    id bigint generated always as identity primary key,
+    version text not null references pipeline.artifacts(version),
+    fingerprint text not null,
+    state text not null check (state in ('completed', 'insufficient_data')),
+    start_date date not null,
+    end_date date not null check (end_date >= start_date),
+    cutoff_at timestamptz not null,
+    created_at timestamptz not null default now(),
+    config jsonb not null,
+    quality jsonb not null,
+    cluster_count integer not null check (cluster_count >= 0),
+    merchant_count integer not null check (merchant_count >= 0),
+    duration_ms integer not null check (duration_ms >= 0)
+);
+create index if not exists profiling_runs_latest_idx
+    on pipeline.profiling_runs (version, id desc);
+create table if not exists pipeline.profiling_clusters (
+    run_id bigint not null references pipeline.profiling_runs(id) on delete cascade,
+    cluster_id integer not null check (cluster_id > 0),
+    payload jsonb not null,
+    primary key (run_id, cluster_id)
+);
+create table if not exists pipeline.profiling_memberships (
+    run_id bigint not null references pipeline.profiling_runs(id) on delete cascade,
+    merchant_id text not null,
+    cluster_id integer,
+    payload jsonb not null,
+    primary key (run_id, merchant_id),
+    foreign key (run_id, cluster_id)
+        references pipeline.profiling_clusters(run_id, cluster_id)
+);
+create index if not exists profiling_memberships_group_idx
+    on pipeline.profiling_memberships (run_id, cluster_id, merchant_id);
 create table if not exists pipeline.cdc_heartbeat (
     id integer primary key,
     updated_at timestamptz not null

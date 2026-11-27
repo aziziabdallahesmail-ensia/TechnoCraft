@@ -33,3 +33,12 @@ def test_optional_connection_strings_default_to_local_runtime(monkeypatch):
     settings = Settings.from_env()
     assert settings.database_url == settings.setup_database_url == settings.cdc_database_url == dsn
     assert settings.api_database_url == dsn
+
+
+@pytest.mark.parametrize("value", ["0", "29", "3601", "invalid"])
+def test_profiling_interval_has_safe_bounds(monkeypatch, value):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/technocraft_test")
+    monkeypatch.setenv("API_TOKEN", "private-local-test-token")
+    monkeypatch.setenv("PROFILING_INTERVAL_SECONDS", value)
+    with pytest.raises(UserError, match="PROFILING_INTERVAL_SECONDS"):
+        Settings.from_env()

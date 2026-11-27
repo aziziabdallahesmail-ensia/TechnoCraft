@@ -13,6 +13,7 @@ from .auth import authentication
 from .config import Settings
 from .db import Store
 from .feature_store import Features
+from .profiling_routes import profiling_router
 from .routes import monitoring_router
 
 
@@ -55,6 +56,7 @@ def create_app(
     )
     authenticate = authentication(settings)
     app.include_router(monitoring_router(settings, analytics_database, authenticate))
+    app.include_router(profiling_router(settings, analytics_database, authenticate))
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,

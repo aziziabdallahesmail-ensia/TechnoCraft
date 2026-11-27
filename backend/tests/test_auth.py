@@ -67,5 +67,8 @@ def test_all_monitoring_routes_require_auth_before_database_access(auth_client):
         "/anomalies",
         "/anomalies/1/explanation",
         "/model",
+        "/profiling/clusters",
+        "/profiling/clusters/1?run_id=1",
+        "/profiling/merchants/example",
     ):
         assert client.get(path).status_code == 401

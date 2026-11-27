@@ -25,6 +25,7 @@ class Settings:
     setup_database_url: str = ""
     api_database_url: str = ""
     cors_origins: tuple[str, ...] = ()
+    profiling_interval_seconds: int = 300
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -40,6 +41,12 @@ class Settings:
             raise UserError("PREPROCESSING_VERSION must be v followed by digits")
         if not re.fullmatch(r"[a-z][a-z0-9_]*", prefix):
             raise UserError("KAFKA_TOPIC_PREFIX must be a lowercase identifier")
+        try:
+            profiling_interval = int(os.environ.get("PROFILING_INTERVAL_SECONDS", "300"))
+        except ValueError as exc:
+            raise UserError("PROFILING_INTERVAL_SECONDS must be an integer") from exc
+        if not 30 <= profiling_interval <= 3600:
+            raise UserError("PROFILING_INTERVAL_SECONDS must be between 30 and 3600")
         return cls(
             database_url=database_url,
             api_token=api_token,
@@ -54,6 +61,7 @@ class Settings:
             cdc_database_url=os.environ.get("CDC_DATABASE_URL", "") or database_url,
             setup_database_url=os.environ.get("SETUP_DATABASE_URL", "") or database_url,
             api_database_url=os.environ.get("API_DATABASE_URL", "") or database_url,
+            profiling_interval_seconds=profiling_interval,
             cors_origins=tuple(
                 origin.strip()
                 for origin in os.environ.get("CORS_ORIGINS", "").split(",")

@@ -10,10 +10,12 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from importlib.util import find_spec
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
+from technocraft_backend.analytics import Analytics, AnalyticsDatabase
 from technocraft_backend.cli import load_data
 from technocraft_backend.config import Settings
 from technocraft_backend.connector import publication, register
@@ -21,6 +23,8 @@ from technocraft_backend.db import DATA_DIR, Store
 from technocraft_backend.feature_store import Features
 from technocraft_backend.monitoring import kafka_lag
 from technocraft_backend.preprocessing import fit
+from technocraft_backend.profiling import merchant_profile
+from technocraft_backend.profiling_worker import cycle
 
 pytestmark = pytest.mark.e2e
 
@@ -100,15 +104,15 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
                 process.wait(timeout=5)
             process = None
 
-    def insert(merchant):
+    def insert(merchant, second=2):
         with database.connection() as conn:
             return conn.execute(
                 "insert into public.training_transactions(merchant_id,masked_pan,"
                 "transaction_date,amount,payment_channel,transaction_status,"
-                "merchant_category) select %s,masked_pan,'2026-11-27 00:01:02',"
+                "merchant_category) select %s,masked_pan,%s::timestamp,"
                 "amount,'new local-test channel',transaction_status,merchant_category "
                 "from public.training_transactions where id=1 returning id",
-                (merchant,),
+                (merchant, f"2026-11-27 00:01:{second:02d}"),
             ).fetchone()["id"]
 
     def published(source_id):
@@ -131,7 +135,8 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
         assert artifact.unique_training_rows == 24429
         register(settings)
         # This arrival overlaps connector startup / snapshot and has no daily label.
-        concurrent_id = insert(f"E2E_SNAPSHOT_{time.time_ns()}")
+        concurrent_merchant = f"E2E_SNAPSHOT_{time.time_ns()}"
+        concurrent_id = insert(concurrent_merchant)
         process = start()
 
         def caught_up():
@@ -154,15 +159,43 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
             f"{status['cleaned_transactions']} canonical rows; 1890 labels"
         )
 
+        profiling_run = None
+        if find_spec("tslearn"):
+            analytics_db = AnalyticsDatabase(dsn)
+            try:
+                profiling_run = cycle(settings, database, analytics_db)
+                with analytics_db.session() as session:
+                    profile = merchant_profile(Analytics(session, settings), concurrent_merchant)
+                    assert profile.metrics.transaction_count == 1
+                    assert profile.membership.run_id == profiling_run["run_id"]
+            finally:
+                analytics_db.close()
+
         timings = []
         for i in range(5):
             started = time.monotonic()
-            source_id = insert(f"E2E_LATENCY_{time.time_ns()}_{i}")
+            source_id = insert(
+                concurrent_merchant if i == 0 else f"E2E_LATENCY_{time.time_ns()}_{i}", second=i + 3
+            )
             wait_for(lambda source_id=source_id: published(source_id), timeout=15)
             assert features.online(source_id)["hour"] == 0
             timings.append(time.monotonic() - started)
         assert max(timings) < 5, f"Live processing exceeded 5 seconds: {timings}"
         print(f"Live commit-to-Feast timings (seconds): {[round(v, 3) for v in timings]}")
+
+        if profiling_run:
+            analytics_db = AnalyticsDatabase(dsn)
+            try:
+                with analytics_db.session() as session:
+                    profile = merchant_profile(Analytics(session, settings), concurrent_merchant)
+                    assert profile.metrics.transaction_count == 2
+                    assert profile.membership.run_id == profiling_run["run_id"]
+                refreshed = cycle(settings, database, analytics_db)
+                assert refreshed["run_id"] > profiling_run["run_id"]
+                assert cycle(settings, database, analytics_db)["state"] == "unchanged"
+                print("Live merchant profile and changed clustering snapshot followed CDC arrivals")
+            finally:
+                analytics_db.close()
 
         process.kill()
         process.wait(timeout=5)
