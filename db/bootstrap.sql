@@ -1,5 +1,5 @@
 -- Application-owned bootstrap, applied transactionally by `technocraft setup`.
--- It does not modify Supabase migration history.
+-- Schema changes preserve existing source records.
 create schema if not exists pipeline;
 create schema if not exists feast_offline;
 create schema if not exists feast_online;
@@ -33,6 +33,11 @@ create table if not exists public.training_transactions (
     merchant_category text,
     transaction_day date generated always as (transaction_date::date) stored
 );
+-- Older imports contain the six operational fields without a card column
+-- or generated day. Add only the calendar projection; do not restore card data.
+alter table public.training_transactions
+    add column if not exists transaction_day date
+    generated always as (transaction_date::date) stored;
 alter table public.training_transactions
     drop constraint if exists training_transactions_daily_label_fk;
 
@@ -110,6 +115,10 @@ create table if not exists pipeline.events (
 create index if not exists pipeline_events_recent_idx on pipeline.events (processed_at desc);
 create index if not exists pipeline_pending_publication_idx
     on pipeline.cleaned_transactions (version, transaction_id) where published_at is null;
+create index if not exists pipeline_monitoring_day_idx
+    on pipeline.cleaned_transactions (version, transaction_day);
+create index if not exists pipeline_monitoring_merchant_day_idx
+    on pipeline.cleaned_transactions (version, merchant_id, transaction_day);
 create table if not exists pipeline.worker_state (
     consumer_group text primary key,
     version text not null,
@@ -143,17 +152,12 @@ do $$ begin
     execute format('grant temporary on database %I to technocraft_runtime', current_database());
 end $$;
 
--- RLS protects source tables even when a Supabase project has automatic API grants.
+-- Only the trusted backend/CDC role groups can read source records.
 alter table public.training_transactions enable row level security;
 alter table public.training_labels enable row level security;
-do $$ declare target text; api_role text; begin
+do $$ declare target text; begin
     foreach target in array array['training_transactions', 'training_labels'] loop
         execute format('revoke all on public.%I from public', target);
-        foreach api_role in array array['anon', 'authenticated'] loop
-            if exists (select from pg_roles where rolname = api_role) then
-                execute format('revoke all on public.%I from %I', target, api_role);
-            end if;
-        end loop;
         if not exists (select from pg_policies where schemaname = 'public'
                        and tablename = target and policyname = 'backend_read') then
             execute format('create policy backend_read on public.%I for select '

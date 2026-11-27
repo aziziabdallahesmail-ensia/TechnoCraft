@@ -1,9 +1,10 @@
-"""Opt-in integration against `docker compose --profile local up postgres kafka connect`.
+"""Opt-in integration using an isolated local database and CDC/Kafka namespace.
 
-Only the isolated local profile is accepted. Fixtures derive from the official data;
+Only a disposable local database is accepted. Fixtures derive from the official data;
 they never replace the training or evaluation files.
 """
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -12,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from psycopg.conninfo import conninfo_to_dict
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from technocraft_backend.cli import load_data
 from technocraft_backend.config import Settings
@@ -38,20 +39,25 @@ def wait_for(predicate, timeout=300):
 def test_snapshot_live_latency_restart_and_replay(tmp_path):
     dsn = os.environ.get("E2E_DATABASE_URL")
     if not dsn:
-        pytest.skip("Set E2E_DATABASE_URL to the isolated Docker local profile")
+        pytest.skip("Set E2E_DATABASE_URL to an isolated technocraft_e2e* database")
     connection = conninfo_to_dict(dsn)
-    if (
-        connection.get("host") not in ("127.0.0.1", "localhost")
-        or connection.get("port") != "55432"
-    ):
-        pytest.fail("E2E tests only accept the isolated Docker database at localhost:55432")
+    if connection.get("host") not in ("127.0.0.1", "localhost") or not connection.get(
+        "dbname", ""
+    ).startswith("technocraft_e2e"):
+        pytest.fail("E2E tests require a localhost database named technocraft_e2e*")
+    namespace = "satim_e2e_" + hashlib.sha256(connection["dbname"].encode()).hexdigest()[:8]
     settings = Settings(
         database_url=dsn,
         setup_database_url=dsn,
-        cdc_database_url="postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable",
+        cdc_database_url=make_conninfo("", **{**connection, "host": "postgres", "port": "5432"}),
         api_token="local_e2e_private_token_for_testing",
-        kafka_servers="127.0.0.1:59092",
-        connect_url="http://localhost:18083",
+        kafka_servers=os.environ.get("E2E_KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:59092"),
+        connect_url=os.environ.get("E2E_KAFKA_CONNECT_URL", "http://127.0.0.1:18083"),
+        topic_prefix=namespace,
+        consumer_group=namespace + "-features-v1",
+        connector_name=namespace + "-postgres",
+        slot_name=namespace,
+        publication_name=namespace,
     )
     env = {
         **os.environ,
@@ -61,13 +67,17 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
         "API_TOKEN": settings.api_token,
         "KAFKA_BOOTSTRAP_SERVERS": settings.kafka_servers,
         "KAFKA_CONNECT_URL": settings.connect_url,
+        "KAFKA_TOPIC_PREFIX": settings.topic_prefix,
+        "DEBEZIUM_CONNECTOR_NAME": settings.connector_name,
+        "DEBEZIUM_SLOT_NAME": settings.slot_name,
+        "DEBEZIUM_PUBLICATION_NAME": settings.publication_name,
     }
     database = Store(dsn).open()
     process = None
     log_path = tmp_path / "worker.log"
     log = log_path.open("w")
 
-    def start(group="satim-features-v1"):
+    def start(group=None):
         return subprocess.Popen(
             [
                 sys.executable,
@@ -75,7 +85,7 @@ def test_snapshot_live_latency_restart_and_replay(tmp_path):
                 "from technocraft_backend.cli import main; raise SystemExit(main())",
                 "worker",
             ],
-            env={**env, "KAFKA_CONSUMER_GROUP": group},
+            env={**env, "KAFKA_CONSUMER_GROUP": group or settings.consumer_group},
             stdout=log,
             stderr=subprocess.STDOUT,
         )

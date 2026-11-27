@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from technocraft_backend.api import create_app
+from technocraft_backend.cli import initialize
 from technocraft_backend.config import Settings
 from technocraft_backend.feature_store import Features
 from technocraft_backend.pipeline import Pipeline
@@ -132,3 +133,57 @@ def test_artifact_is_immutable_and_source_rls_is_enabled(store, artifact, traini
             "select relrowsecurity from pg_class where oid='public.training_transactions'::regclass"
         ).fetchone()
         assert secured["relrowsecurity"]
+
+
+def test_bootstrap_upgrades_existing_card_free_hosted_source_without_losing_rows(store, row):
+    with store.connection() as conn:
+        conn.execute(
+            "insert into public.training_transactions(merchant_id,masked_pan,transaction_date,"
+            "amount,payment_channel,transaction_status,merchant_category) "
+            "values (%s,%s,%s,%s,%s,%s,%s)",
+            tuple(
+                row[key]
+                for key in (
+                    "merchant_id",
+                    "masked_pan",
+                    "transaction_date",
+                    "amount",
+                    "payment_channel",
+                    "transaction_status",
+                    "merchant_category",
+                )
+            ),
+        )
+        conn.execute(
+            "alter table public.training_transactions drop column masked_pan,"
+            "drop column transaction_day,drop column source_split,drop column ingested_at"
+        )
+    store.bootstrap()
+    store.bootstrap()
+    records = list(store.training_rows())
+    assert len(records) == 1
+    assert "masked_pan" not in records[0]
+    assert records[0]["source_split"] == "train"
+    assert records[0]["transaction_day"] == records[0]["transaction_date"].date()
+
+
+def test_local_initialization_reuses_source_and_frozen_artifact(store, artifact, monkeypatch):
+    registered = []
+    monkeypatch.setattr(
+        "technocraft_backend.connector.register",
+        lambda settings: registered.append(settings.version),
+    )
+    dsn = store.pool.conninfo
+    settings = Settings(
+        database_url=dsn,
+        setup_database_url=dsn,
+        cdc_database_url=dsn,
+        api_token="private-initializer-test-token",
+    )
+    initialize(settings)
+    initialize(settings)
+    status = store.status("v1")
+    assert status["source_transactions"] == 24582
+    assert status["source_labels"] == 1890
+    assert store.artifact("v1").checksum == artifact.checksum
+    assert registered == ["v1", "v1"]

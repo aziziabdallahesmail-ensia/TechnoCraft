@@ -30,6 +30,22 @@ def test_training_only_fit(training_rows, artifact):
     assert fit([*training_rows, future]).checksum == artifact.checksum
 
 
+def test_card_free_hosted_import_keeps_official_artifact_and_quality_metadata(
+    training_rows, artifact
+):
+    rows = [
+        {key: value for key, value in row.items() if key != "masked_pan"} for row in training_rows
+    ]
+    assert fit(rows).checksum == artifact.checksum
+    cleaned = transform(rows[0], artifact)
+    assert "card_identifier_unavailable" in cleaned.quality_flags
+    assert list(cleaned.features) == artifact.feature_names
+    # When available, card information still participates in exact-repeat detection.
+    first = transform(training_rows[0], artifact)
+    second = transform(dict(training_rows[0], masked_pan="different-test-identifier"), artifact)
+    assert first.fingerprint != second.fingerprint
+
+
 def test_missing_unknown_and_amount_policy(row, artifact):
     clean = transform(
         dict(row, amount=None, payment_channel="", merchant_category="new category"), artifact

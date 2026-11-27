@@ -1,0 +1,174 @@
+# Operator backend API
+
+## Stack and data access
+
+FastAPI owns HTTP routing and authentication; SQLModel maps existing private
+pipeline tables and executes monitoring queries; Pydantic validates query models
+and explicit response models. Routes delegate to a read-only analytics service.
+The existing Debezium/Kafka worker and Feast adapters keep their native clients.
+There is no frontend, model execution, or Beyond Detection implementation here.
+
+Monitoring queries read only `pipeline.cleaned_transactions` for the configured
+`PREPROCESSING_VERSION`, so exact duplicates are counted once and quarantined
+records are excluded. Pending online publication does not hide an already cleaned
+transaction from monitoring; freshness reports that publication is catching up.
+Training labels supply calendar coverage and identities for inactive merchants,
+but are never served as predictions, scores, criticalities, or explanations.
+
+Legacy imports that omitted card identifiers are supported. Setup adds a missing
+generated transaction-day column without adding card data. Such inputs carry the
+`card_identifier_unavailable` quality flag and deduplicate by the available
+operational fields. Card identifiers still participate in the internal fingerprint
+when present, and never appear in product responses.
+
+SQLModel mappings do not create or alter tables at application startup. Run the
+existing setup/bootstrap process to install the schema and two monitoring indexes,
+then fit, initialize Feast, and backfill as described in the README. Rerunning setup
+on an existing installation adds the indexes without rewriting source records.
+
+Every monitoring request uses one PostgreSQL read-only, repeatable-read transaction
+so its totals, comparison, and page agree even while inserts are ingested. Queries
+have a ten-second statement timeout. Database failures return a sanitized HTTP 503;
+internal SQL, connection strings, and parameters are not included in responses.
+
+## Local PostgreSQL configuration
+
+The default deployment is `docker compose up -d --build --wait`. PostgreSQL runs
+in the `postgres` service with logical replication enabled and stores data in the
+persistent `postgres-data` volume. The `initialize` service creates the schema,
+seeds the official training data once, initializes Feast, and registers Debezium.
+
+Host-side uv commands use the four PostgreSQL URLs in `.env` pointing to
+`127.0.0.1:55432/technocraft`. Compose overrides those with `DOCKER_DATABASE_URL`,
+which uses `postgres:5432/technocraft`. All connection passwords match
+`POSTGRES_PASSWORD`. Local connections use `sslmode=disable` and loopback/private
+Docker networking. Optional port overrides are documented in the README.
+
+SQLModel preserves libpq connection options, uses a bounded pool of two connections
+plus two overflow connections, and disables prepared statements for optional
+transaction-pooling compatibility. The status/feature adapter has its own bounded
+pool. No database or identity request is sent to a hosted provider.
+
+The API is a network-wide SATIM operator backend. The local development services
+use the configured PostgreSQL owner login. Bootstrap also creates scoped NOLOGIN
+role groups `technocraft_runtime` and `technocraft_cdc` and applies RLS. Source/card
+fields remain restricted; the monitoring ORM does not map card identifiers.
+
+## Authentication
+
+Every route below requires `Authorization: Bearer <API_TOKEN>`, except `/healthz`.
+The private token is loaded from `.env` and compared in constant time. Missing,
+incorrect, or malformed credentials return 401 with a Bearer challenge, before
+monitoring database access. Supabase JWTs, API keys, and JWKS configuration are no
+longer used. No external authentication service is required.
+
+`GET /auth/me` returns `subject: "backend"`, `authentication: "backend_token"`, and
+`role: "admin"`. Product endpoints remain read-only. Keep the shared token in
+trusted local/server clients; a future browser authentication flow is outside this
+backend migration. `CORS_ORIGINS` optionally allows exact browser origins.
+
+## Filters and conventions
+
+Shared query parameters:
+
+| Parameter | Meaning |
+| --- | --- |
+| `merchant_id` | Exact merchant identifier |
+| `start_date`, `end_date` | Inclusive local calendar dates, `YYYY-MM-DD` |
+| `merchant_category` | Exact cleaned category value |
+| `payment_channel` | Exact cleaned channel value |
+| `transaction_status` | Exact cleaned status value |
+| `source_split` | Optional `train`, `test`, or `live`; omitted means all splits |
+
+Dates and chart buckets use **Africa/Algiers**. Without dates, the API selects the
+last 30 days ending at the latest available dataset date, clipped to the beginning
+of coverage. It does not default historical data to today's empty period. An
+explicit future start date without an end selects that single empty day. Empty
+databases return empty metrics and null coverage rather than fake sample data.
+Requests support at most 366 days, or 31 days for hourly trends.
+
+All monitoring results include a `context` containing version, timezone, effective
+filters, dataset coverage, and freshness. Transaction detail and anomaly-unavailable
+responses have their own smaller schemas. Pagination uses `limit` (1–200, default
+50; breakdown default 100) and `offset` (default 0, maximum 1,000,000). Lists return
+the matching total. Unknown query fields, invalid sort/group values, malformed
+dates, inverted periods, and excessive page sizes return HTTP 422.
+
+Amounts and averages are exact decimal **strings** in JSON. No currency is inferred
+because the source dataset supplies no currency field. Negative, zero, and imputed
+amounts follow the existing cleaning policy and remain included; transaction detail
+exposes the corresponding quality flags. A rejection means status `Declined`
+(case-insensitive for aggregation); `declined_rate` is declined count divided by
+all matching transactions, expressed between 0 and 1. Other statuses appear in
+status breakdowns. Empty-period averages and rates are null.
+
+Percentage changes compare with the immediately preceding equal-length calendar
+period, preserving every non-date filter. Changes use `(current - previous) /
+abs(previous) * 100`; they are null when the previous value is zero or either value
+is undefined. `previous_period` makes the comparison dates explicit.
+
+## Endpoints
+
+| Route | Result / additional query parameters |
+| --- | --- |
+| `GET /dashboard/summary` | Current/previous KPIs, previous period, percentage changes |
+| `GET /dashboard/trends` | Zero-filled daily/hourly buckets; `granularity=daily\|hourly` |
+| `GET /dashboard/breakdown` | Grouped KPIs; `group_by=merchant_id\|merchant_category\|payment_channel\|transaction_status`; limit/offset |
+| `GET /merchants` | Merchant directory; literal substring `q`; `sort_by=merchant_id\|transaction_count\|total_amount\|last_transaction_at`; `order=asc\|desc`; limit/offset |
+| `GET /merchants/{merchant_id}` | Merchant summary, previous-period comparison, channel/status breakdowns |
+| `GET /transactions` | Canonical transactions; `sort_by=timestamp\|amount\|merchant_id\|transaction_id`; `order=asc\|desc`; limit/offset |
+| `GET /transactions/{source_id}` | Source outcome, canonical ID, duplicate flag, quality flags, and canonical transaction if available |
+| `GET /filters` | Distinct merchant/category/channel/status/split values matching the selected filters |
+| `GET /data/status` | Effective filters, coverage, and data freshness |
+| `GET /anomalies` | Validated merchant/date/type/criticality filters and pagination; explicit unavailable state |
+| `GET /anomalies/{id}` | HTTP 503 `detection_unavailable` until model integration |
+| `GET /anomalies/{id}/explanation` | HTTP 503 `detection_unavailable` until model integration |
+
+Summary KPIs are transaction count, total amount, average amount, active merchant
+count, accepted count, declined count, and declined rate. Trends and breakdowns
+use the same definitions. Use the shared `merchant_id` filter on chart endpoints
+to populate a merchant's detail view. Ordering has a stable identifier tie-breaker.
+
+The merchant directory includes known merchants with no matching activity in the
+selected period. Label-only merchants remain visible when no category/channel/
+status/split filter requires transaction evidence. Merchant list categories,
+channels, and last transaction time describe matching activity in the selected
+period; they are empty/null for inactive merchants. A new merchant appears as soon
+as its cleaned transaction arrives. Merchant IDs are not a fixed training list.
+
+Transaction browsing returns canonical rows only. Detail can resolve a duplicate
+source ID to its canonical record. A quarantined source ID returns its safe reason
+code and no transaction payload. Unknown/unprocessed IDs return 404. No route
+returns raw or masked card numbers, fingerprints, database credentials, or raw
+source rows.
+
+Anomaly lists return `availability: "not_configured"`, `message: "Detection
+unavailable"`, `total: null`, and an empty `items` array. Null distinguishes
+unavailable detection from a real zero-result run. Future response contracts cover
+merchant, period, anomaly type, continuous score, criticality, affected indicator,
+observed/reference values, contributing factors, and explanation text. No model
+or explanation-generation logic is included.
+
+Freshness uses processing/publication timestamps and worker heartbeat rather than
+the historical transaction date. A heartbeat older than 30 seconds is stale;
+pending publication or unaccounted source rows indicate catching up. `/pipeline/status`
+continues to expose infrastructure diagnostics separately.
+
+## Run and verify
+
+Use the README's setup/backfill commands first, then:
+
+```bash
+uv run --env-file .env technocraft serve
+```
+
+For HTTP calls, pass a credential in the Authorization header. A useful smoke check
+is `/auth/me`, `/data/status`, `/dashboard/summary`, `/dashboard/trends`, `/filters`,
+`/merchants`, and `/transactions`, followed by a merchant and transaction detail.
+Confirm that summary counts and amounts equal the transaction list and grouped
+breakdown totals under identical filters. All metrics are computed on request;
+newly committed cleaned rows appear without restarting the HTTP service.
+
+Tests use the existing guarded disposable `technocraft_test*` database and actual
+PostgreSQL JSONB/timezone/RLS behavior. They never reset the main local database.
+Current local verification results are recorded in [validation.md](validation.md).

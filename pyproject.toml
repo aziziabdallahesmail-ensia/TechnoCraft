@@ -9,6 +9,8 @@ dependencies = [
     "feast[postgres]==0.68.0",
     "httpx==0.29.0",
     "psycopg[binary,pool]==3.3.9",
+    "pydantic==2.14.4",
+    "sqlmodel==0.0.50",
     "uvicorn==0.54.0",
 ]
 

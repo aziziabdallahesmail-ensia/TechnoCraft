@@ -1,64 +1,78 @@
 # Verification record
 
-Executed on 2026-11-27 with Python 3.12.14 and the repository's `uv.lock`.
-All application schema changes and arrival fixtures used isolated local Docker
-databases. Credentials are now configured in the untracked `.env`. Hosted API
-access has been verified; direct PostgreSQL connectivity is blocked as described
-below.
+Verified on 2026-11-27 using Python 3.12.14, uv 0.12.5, and the locked dependencies.
+The current deployment is local Docker PostgreSQL, Kafka, Connect, initializer,
+FastAPI, and the feature worker. No hosted database or identity service is used.
 
-## Local results
+## Local deployment
 
-- 17 unit/PostgreSQL integration tests passed; the opt-in end-to-end test passed
-  separately. The only test warning is a dependency's TestClient deprecation notice.
-- Ruff checks, formatting checks, `uv lock --check`, and `git diff --check` passed.
-- Both final backend and worker Docker images built with `uv sync --frozen`.
-- The training artifact accounted for 24,582 source transactions and 24,429 unique
-  records, with 28 feature columns. All 1,890 merchant-day labels were ingested.
-- Artifact checksum:
+- `docker compose up -d --build --wait` built the application image, created fresh
+  application-owned volumes, completed initialization, and started healthy local
+  services. The generated `.env` uses local host/container URLs and a local database
+  password. Its API token was preserved, permissions are 0600, and Git ignores it.
+- PostgreSQL 16.6 reports `wal_level=logical`, ten available replication slots, and
+  replication permission. The main connector uses `postgres:5432/technocraft`
+  directly over the Compose network; the host uses `127.0.0.1:55432`.
+- The official training CSVs were imported once into the fresh local database:
+  **24,582 source transactions**, **1,890 source labels**, and **35 merchants**.
+  No remote records or remote schema settings were changed during this migration.
+- Debezium's initial snapshot and the worker accounted for **24,429 canonical
+  transactions**, **153 duplicates**, and **1,890 ingested labels**, with zero pending
+  publications. Connector/task state is RUNNING and consumer lag is zero.
+- The immutable artifact has 28 features and checksum
   `8b0fb678f4ac4f1215ff8cff040cc85016254340730b849d82e5cd091f8960dd`.
-- Backfill/live overlap, missing-label arrivals, frozen unknown-category handling,
-  actual PostgreSQL Feast online/historical parity, registry persistence, duplicate
-  replay, and publication-failure recovery were exercised.
-- Five live commit-to-Feast measurements were 1.024, 1.021, 1.019, 1.018, and 1.229
-  seconds in the final end-to-end run. These are local development measurements,
-  not a hosted Supabase performance guarantee.
-- A hard-killed worker resumed and processed the arrival made during downtime.
-  A separate consumer group replayed the retained source records without changing
-  canonical feature counts.
-- The final container smoke check returned 401 without API credentials, returned
-  the 28-field schema with credentials, reported connector/task RUNNING, zero
-  consumer lag, caught-up source counts, and zero pending publications.
+- Real HTTP requests returned 200 for summary, trends, breakdowns, merchant and
+  transaction lists, filter options, data status, transaction detail, and feature
+  retrieval. Missing credentials returned 401. Product responses excluded card
+  identifiers. Full-period summary, trend, and breakdown amounts agree exactly.
+- A canonical transaction's Feast online values contain all 28 fields and the same
+  amount as its API transaction record. The online, offline, and registry stores
+  all use the local PostgreSQL database.
+- Supabase settings, keys, and remote URLs were removed from `.env`, Compose, and
+  application authentication. API authentication uses the existing private local
+  token without network calls. The prior hosted-auth-only crypto dependency was
+  removed; any remaining JWT library is a transitive Feast dependency.
 
-End-to-end tests add clearly identified `live` fixtures derived from official rows
-to the isolated database. They do not alter the supplied CSVs or add test labels.
-Consequently, total local source counts grow when repeating that test, while the
-fitted training artifact remains unchanged.
+## Regression tests
 
-## Hosted Supabase checks
+- **46 unit/PostgreSQL integration tests passed**; the separate E2E test is opt-in.
+  The only warning is an upstream Starlette TestClient/httpx deprecation notice.
+- Tests cover categorical encoding, amount policies, immutable artifacts,
+  deduplication and replay effects, publication-failure recovery, Feast historical/
+  online parity, SQLModel metrics/filters/pagination, local authentication, privacy,
+  inactive merchants/days, timezone boundaries, input validation, and data freshness.
+- Initialization was exercised twice in a disposable `technocraft_test` database;
+  source counts and artifact checksum were unchanged on the second run.
+- Legacy card-free imports still work: setup adds the missing generated date
+  without restoring card identifiers, and all official rows preserve the same
+  fitted artifact. Compatibility tests use only disposable local databases.
+- The default database integration suite rejects names outside `technocraft_test*`.
+  E2E verification rejects non-local databases and names outside `technocraft_e2e*`,
+  and assigns a separate Kafka/connector/slot namespace derived from its database.
 
-Read-only checks on 2026-11-27 established:
+## End-to-end and restart checks
 
-- Supabase API authentication works. HEAD requests returned HTTP 206 with exact
-  source counts of **24,582 training transactions** and **1,890 daily labels**.
-  These checks returned headers without transaction or card data.
-- The configured direct PostgreSQL hostname resolves only to `AF_INET6` addresses.
-- A direct TCP connection to port 5432 fails with `ENETUNREACH` (Linux errno 101)
-  from this machine. The connection fails before PostgreSQL authentication.
-- Consequently, the database password, PostgreSQL version, logical replication
-  permissions, and hosted Feast/CDC execution remain unverified.
-- No hosted setup, publication, or replication-slot changes were applied during
-  these checks. Hosted ingestion has not started. Successful API access does not
-  establish that Debezium is connected.
+- The separate E2E test passed in 111.23 seconds using its own disposable database,
+  connector, replication slot/publication, topics, and consumer groups. It shared
+  infrastructure with the running main stack without appending fixtures to the
+  main source tables.
+- The snapshot accounted for 24,583 records including one concurrent arrival,
+  producing 24,430 canonical rows and all 1,890 labels in the test database.
+- Five commit-to-Feast timings were **1.015, 1.215, 1.013, 1.013, and 1.012 seconds**,
+  all below the five-second target.
+- A hard-killed worker resumed, processed the downtime arrival, and a fresh Kafka
+  group replayed retained events without increasing canonical feature counts.
+- A second `docker compose up -d --wait` reapplied the final environment and
+  completed initialization using the existing source records and frozen artifact.
+  The main database retained its original source counts and published features.
 
-Credentials are excluded from this record and from Git.
+## Persistent storage and limits
 
-## Remaining deployment checks
+The main deployment owns `technocraft_postgres-data` and `technocraft_kafka-data`.
+Existing unrelated databases, older test volumes, and the prior hosted project
+were preserved. Verification arrival fixtures are confined to a separate E2E
+PostgreSQL database and never appended to the main source or CSV files.
 
-Restore direct database reachability using an IPv6-capable host/network or the
-project's [paid IPv4 add-on](https://supabase.com/docs/guides/platform/ipv4-address).
-Then rerun `preflight` with the configured `.env` and follow README setup
-instructions after it succeeds. Verify project-specific replication permissions,
-container connectivity, WAL retention, and live latency against that instance.
-Pooler connections cannot be used for Debezium logical replication; see the
-[Supabase FAQ](https://supabase.com/docs/guides/database/replication/manual-replication-faq).
-The development deployment has one Kafka broker and an append-only source contract.
+This is a single-broker local deployment with loopback-only published ports.
+Model scoring, anomaly explanation generation, and Beyond Detection features are
+not implemented; anomaly interfaces explicitly report detection as unavailable.

@@ -4,8 +4,8 @@
 
 | Component | Responsibility |
 | --- | --- |
-| Supabase `public.training_transactions` | Immutable source records, including their original imperfections |
-| Supabase `public.training_labels` | Merchant-day targets, independent of transaction arrivals |
+| Docker PostgreSQL `public.training_transactions` | Immutable source records, including their original imperfections |
+| Docker PostgreSQL `public.training_labels` | Merchant-day targets, independent of transaction arrivals |
 | Debezium / Kafka Connect | Initial consistent snapshot, committed source changes, source offsets |
 | Kafka | Seven-day retained source log; one partition per source topic in this deployment |
 | Python consumer | Validation, deduplication, transformation, publication, manual offset commits |
@@ -13,31 +13,44 @@
 | `feast_offline` schema | Versioned historical feature rows |
 | `feast_online` schema | Feast-managed online feature values |
 | `feast_registry` schema | Feast SQL registry and feature definitions |
-| FastAPI | Authenticated operational status and feature reads |
+| FastAPI | Authenticated monitoring, merchant/transaction browsing, operational status and feature reads |
+| SQLModel / Pydantic | Read-only monitoring queries over private pipeline tables and validated API contracts |
 
 Source capture is allowlisted to the two public source tables, `pipeline.cdc_heartbeat`,
 and `pipeline.debezium_signal`. Consumer subscriptions include only the two source
 topics. Writing cleaned records or Feast values cannot cause another source event.
-The publication and slot have their own names and do not replace Supabase Realtime's
-publication or replication slot.
+The publication and slot have their own names, scoped to this application.
 
-## Supabase connectivity
+## Local database and startup
 
-`DATABASE_URL` selects the backend PostgreSQL login, `SETUP_DATABASE_URL` selects
-the schema/publication owner, and `CDC_DATABASE_URL` selects the replication login.
-Store these in the untracked `.env` with SSL enabled and URL-encoded passwords.
-Supabase project URLs, publishable/secret API keys, and JWKS URLs are separate API
-configuration; Debezium and Feast use PostgreSQL connections.
+Docker PostgreSQL is the default source and storage for pipeline state and all
+Feast schemas. `postgres` starts with `wal_level=logical`, ten replication slots,
+and ten WAL senders. PostgreSQL and Kafka retain data in separate named volumes.
+Ports bind to localhost; internal service communication uses the private Compose
+network and does not require internet IPv6.
 
-Debezium requires a direct endpoint. Supabase's shared and dedicated poolers do
-not support logical replication. Direct endpoints use IPv6 by default; provide
-IPv6 connectivity to the backend and containers or enable the project's IPv4
-add-on. API access can work while the direct database remains unreachable.
+Host `.env` connection strings use `127.0.0.1:55432/technocraft`. Compose application
+services use `DOCKER_DATABASE_URL` at `postgres:5432/technocraft`, including the
+replication connector. The configured PostgreSQL password is initialized once per
+volume. No Supabase credentials or remote identity configuration are required.
 
-Run `preflight` before hosted schema setup. An IPv6 `Network unreachable` failure
-occurs before authentication and does not establish whether the database password
-or replication permissions are valid. Current deployment checks are recorded in
-[validation.md](validation.md).
+Startup is PostgreSQL/Kafka → healthy Connect → one-shot `initialize` → API/worker.
+Initialization creates the schema and publication, loads official training CSVs
+only into an empty source table, fits or reuses the immutable artifact, initializes
+Feast, and registers the connector. Repeated initialization preserves data and
+artifact definitions. The worker consumes the connector snapshot, then live inserts.
+API liveness can precede completion of that initial backfill; inspect pipeline
+status for readiness.
+
+## Monitoring API
+
+The operator-facing API is documented in [backend-api.md](backend-api.md). SQLModel
+queries use read-only repeatable-read snapshots and do not create tables on HTTP
+startup. The private `API_TOKEN` authenticates requests locally in constant time.
+The HTTP service no longer depends on a hosted identity provider.
+
+Anomaly/explanation interfaces currently expose an unavailable state. They do not
+run a detector or reinterpret training labels as results.
 
 ## Preprocessing contract
 
@@ -60,6 +73,15 @@ The three categorical fields produce 22 one-hot indicators with the current trai
 vocabulary. Five calendar features are extracted: day of month, month, hour, minute,
 second. Amount is passed through as the 28th numeric feature. Identifiers and labels
 are not encoded into the feature vector. Unknown merchants need no vocabulary entry.
+
+Some existing legacy imports omit `masked_pan` and the generated day column. Setup
+adds the day projection without restoring card data. Card-free inputs use a null
+card component in the fingerprint and carry `card_identifier_unavailable` metadata;
+all six operational fields remain required. When a card identifier is supplied it
+continues to distinguish otherwise identical rows. The official dataset retains
+24,429 distinct records under either representation. If source identifier
+availability changes, use a new preprocessing version rather than mixing identity
+conventions in an existing processed version.
 
 The source `transaction_date` is a PostgreSQL timestamp without timezone. Debezium's
 MicroTimestamp integer represents that **wall clock**, not its actual UTC instant.
@@ -155,7 +177,7 @@ when deploying elsewhere. Do not expose internal schemas through the Data API.
 
 ## References
 
-- [Supabase logical replication](https://supabase.com/docs/guides/database/replication/manual-replication-setup)
+- [PostgreSQL logical replication configuration](https://www.postgresql.org/docs/16/logical-replication-config.html)
 - [Debezium PostgreSQL connector](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)
 - [Feast PostgreSQL offline store](https://docs.feast.dev/reference/offline-stores/postgres)
 - [Feast PostgreSQL online store](https://docs.feast.dev/reference/online-stores/postgres)

@@ -2,11 +2,15 @@ name: technocraft
 
 x-backend: &backend
   build: .
+  image: technocraft-backend:local
   environment: &backend-env
-    DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable}
-    SETUP_DATABASE_URL: ${SETUP_DATABASE_URL:-${DATABASE_URL:-postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable}}
-    CDC_DATABASE_URL: ${CDC_DATABASE_URL:-${DATABASE_URL:-postgresql://postgres:local_development_only@postgres:5432/postgres?sslmode=disable}}
+    DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}
+    SETUP_DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}
+    CDC_DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}
     API_TOKEN: ${API_TOKEN:?Set API_TOKEN in .env or your environment}
+    API_DATABASE_URL: ${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}
+    CORS_ORIGINS: ${CORS_ORIGINS:-}
+    FEAST_USAGE: "False"
     PREPROCESSING_VERSION: ${PREPROCESSING_VERSION:-v1}
     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     KAFKA_CONNECT_URL: http://connect:8083
@@ -18,18 +22,19 @@ x-backend: &backend
 
 services:
   postgres:
-    profiles: [local]
     image: postgres:16.6
     environment:
-      POSTGRES_PASSWORD: local_development_only
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-technocraft}
     command: [postgres, -c, wal_level=logical, -c, max_replication_slots=10, -c, max_wal_senders=10]
-    ports: ["127.0.0.1:55432:5432"]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-55432}:5432"]
     volumes: [postgres-data:/var/lib/postgresql/data]
     healthcheck:
-      test: [CMD-SHELL, "pg_isready -U postgres"]
+      test: [CMD-SHELL, 'pg_isready -U postgres -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   kafka:
     image: apache/kafka:4.1.1
@@ -39,7 +44,7 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,EXTERNAL://:59092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:59092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:${KAFKA_PORT:-59092}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
@@ -52,13 +57,14 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_RETENTION_HOURS: 168
       KAFKA_LOG_DIRS: /var/lib/kafka/data
-    ports: ["127.0.0.1:59092:59092"]
+    ports: ["127.0.0.1:${KAFKA_PORT:-59092}:59092"]
     volumes: [kafka-data:/var/lib/kafka/data]
     healthcheck:
       test: [CMD-SHELL, "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
       interval: 5s
       timeout: 10s
       retries: 30
+    restart: unless-stopped
 
   connect:
     image: quay.io/debezium/connect:3.3.1.Final
@@ -74,17 +80,29 @@ services:
       OFFSET_STORAGE_REPLICATION_FACTOR: 1
       STATUS_STORAGE_REPLICATION_FACTOR: 1
       CONNECT_REST_ADVERTISED_HOST_NAME: connect
-    ports: ["127.0.0.1:18083:8083"]
+    ports: ["127.0.0.1:${CONNECT_PORT:-18083}:8083"]
     healthcheck:
       test: [CMD-SHELL, "curl -fsS http://localhost:8083/connector-plugins >/dev/null"]
       interval: 5s
       timeout: 5s
       retries: 30
+    restart: unless-stopped
+
+  initialize:
+    <<: *backend
+    command: [uv, run, --frozen, --no-dev, technocraft, initialize]
+    depends_on:
+      postgres: {condition: service_healthy}
+      connect: {condition: service_healthy}
+    restart: "no"
 
   backend:
     <<: *backend
     command: [uv, run, --frozen, --no-dev, technocraft, serve, --host, 0.0.0.0]
-    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      initialize: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     restart: unless-stopped
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
@@ -96,6 +114,8 @@ services:
     <<: *backend
     command: [uv, run, --frozen, --no-dev, technocraft, worker]
     depends_on:
+      initialize: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
       connect: {condition: service_healthy}
     restart: unless-stopped

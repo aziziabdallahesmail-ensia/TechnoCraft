@@ -1,155 +1,182 @@
 # SATIM Backend
 
-Python/FastAPI backend using **uv**, **Debezium + Kafka**, and **Feast**. The normal
-data source and feature storage are your existing Supabase PostgreSQL database.
-Docker PostgreSQL is an optional, isolated local development/test profile.
+Local **FastAPI + SQLModel + Pydantic** backend using **uv**, Docker PostgreSQL,
+**Debezium + Kafka**, and **Feast**. Source records, processing state, historical
+features, online features, and the feature registry all live in Docker PostgreSQL.
+No Supabase account, API keys, external identity service, or IPv6 connection is
+required.
 
-The connector snapshots the source tables once, then captures committed inserts.
-The worker validates, cleans, deduplicates, builds 28 transaction features, writes
-historical features to PostgreSQL, and publishes online features through Feast.
-Labels remain merchant-day records and never become input features.
+The connector takes an initial database snapshot and captures new committed
+transactions. The worker validates, cleans, deduplicates, produces 28 features,
+and publishes them to Feast. Labels remain independent merchant-day records.
+The API serves metrics, trends, breakdowns, merchants, transactions, and pipeline
+status. Model execution and Beyond Detection extensions remain out of scope;
+anomaly endpoints explicitly report detection as unavailable.
 
-## Run against your Supabase database
+## Start the complete local stack
 
-Requirements: Docker Compose v2, and a Supabase direct PostgreSQL endpoint reachable
-from Docker. Python development uses uv and Python 3.12. Direct Supabase endpoints
-use IPv6 by default, so both the backend host and its containers need IPv6 access
-unless the project's paid IPv4 add-on is enabled.
-
-1. Keep your existing untracked `.env`, or create one from `.env.example` when
-   starting fresh. Set a private `API_TOKEN` and replace
-   all three database connection strings with your Supabase connection details.
-   `DATABASE_URL` is the backend login, `SETUP_DATABASE_URL` is the schema owner/admin
-   login, and `CDC_DATABASE_URL` is the replication login. URL-encode passwords and
-   use `sslmode=require` (or `verify-full` with a mounted certificate). Supabase API
-   project URLs and API keys do not replace PostgreSQL connection strings.
-2. Start Kafka and Connect, then run `preflight`. Continue with setup and feature
-   initialization only after it reports `"ready": true`:
+Requirements: Docker Engine and Docker Compose v2 or newer. Python development
+uses uv and Python 3.12. The configured `.env` is private and ignored by Git.
+When starting from a new checkout, copy `.env.example` to `.env` and replace
+`POSTGRES_PASSWORD` and `API_TOKEN`; use the same URL-encoded database password in
+the connection strings. Keep your existing configured `.env` when restarting.
 
 ```bash
-docker compose build backend worker
-docker compose up -d --wait kafka connect
-docker compose run --rm backend uv run --frozen --no-dev technocraft preflight
-docker compose run --rm backend uv run --frozen --no-dev technocraft setup
-docker compose run --rm backend uv run --frozen --no-dev technocraft fit
-docker compose run --rm backend uv run --frozen --no-dev technocraft feast-apply
-docker compose run --rm backend uv run --frozen --no-dev technocraft connector
-docker compose up -d backend worker
+docker compose up -d --build --wait
 ```
 
-Setup preserves existing records, removes the old transaction-to-label foreign
-key, and tags existing transactions as training data only when first adding the
-split column. New inserts default to `live`; explicitly set `source_split='test'`
-when importing the official test transactions. Do not run `load-data` against a
-database that already has the training transactions.
+PostgreSQL starts with logical replication enabled. After PostgreSQL and Connect
+are healthy, the one-shot `initialize` service creates the schema/publication,
+imports the official training files only if the source table is empty, fits or
+reuses the frozen preprocessing artifact, initializes Feast, and registers the
+connector. The HTTP API and worker start only after initialization succeeds.
+Repeating the command reuses source data, the artifact, connector offsets, and
+persistent volumes. `initialize` exiting with code 0 is expected.
 
-`preflight` checks logical replication and the replication login. It makes no
-changes. Supabase's PostgreSQL version controls whether a dedicated replication
-login can be granted replication permission; see the
-[Supabase replication guide](https://supabase.com/docs/guides/database/replication/manual-replication-setup).
-The connector requires a direct database endpoint, not the connection pooler.
+The initial snapshot continues in the background after the API becomes healthy.
+Once caught up, the expected training counts are **24,582 source transactions**,
+**24,429 canonical cleaned transactions**, **153 duplicates**, and **1,890 labels**.
+The provided CSVs are the source for the local database; no remote database is
+contacted or changed. The unlabelled test CSV is not automatically imported.
 
-### Connection troubleshooting
+| Service | Host address |
+| --- | --- |
+| Backend | `http://127.0.0.1:8000` |
+| PostgreSQL | `127.0.0.1:55432`, database `technocraft`, user `postgres` |
+| Kafka | `127.0.0.1:59092` |
+| Kafka Connect | `http://127.0.0.1:18083` |
 
-- A successful Supabase API request verifies API access. It does not verify the
-  PostgreSQL password, replication privileges, or Debezium connectivity.
-- If the database hostname resolves only to IPv6 and the connection fails with
-  `Network unreachable` (`ENETUNREACH`, Linux errno 101), provide an IPv6-capable
-  network/host or enable the project's
-  [paid IPv4 add-on](https://supabase.com/docs/guides/platform/ipv4-address).
-  Authentication cannot be checked until the database endpoint is reachable.
-- Shared and dedicated poolers do not support logical replication; changing to a
-  pooler URL cannot restore Debezium capture. See the
-  [manual replication FAQ](https://supabase.com/docs/guides/database/replication/manual-replication-faq).
-
-The latest workspace verification confirmed hosted API access and source counts,
-but direct PostgreSQL ingestion is currently blocked by IPv6 reachability. See
-[verification results](docs/validation.md) for the exact checks and remaining work.
-
-Setup creates NOLOGIN groups `technocraft_runtime` and `technocraft_cdc`. Grant the
-runtime group to your backend login. For a dedicated replication login, grant the
-CDC group and the replication permission supported by your Supabase version. The
-setup login needs DDL/publication privileges. Backend feature retrieval uses only
-the runtime privileges after `feast-apply`; keep setup credentials out of frontend
-code. All internal schemas are private and public source tables have RLS enabled.
-
-The development Compose file binds its exposed ports to localhost. Its single
-broker is a development deployment; broker replication and authenticated network
-access belong in a production deployment configuration.
-
-## Optional fully local run
-
-Keep the local database URLs from `.env.example`, replace `API_TOKEN`, and run:
+All exposed ports bind to localhost. Container-to-container connections use
+`postgres:5432`, `kafka:9092`, and `connect:8083` on the private Compose network.
 
 ```bash
-docker compose build backend worker
-docker compose --profile local up -d --wait postgres kafka connect
-docker compose run --rm backend uv run --frozen --no-dev technocraft setup
-docker compose run --rm backend uv run --frozen --no-dev technocraft load-data
-docker compose run --rm backend uv run --frozen --no-dev technocraft fit
-docker compose run --rm backend uv run --frozen --no-dev technocraft feast-apply
-docker compose run --rm backend uv run --frozen --no-dev technocraft connector
-docker compose up -d backend worker
+docker compose ps -a
+docker compose logs --tail=40 initialize worker
+docker compose exec backend uv run --frozen --no-dev technocraft status
 ```
 
-`load-data` imports the two official training CSVs transactionally, preserves
-repeated rows, and refuses to append a second transaction-file copy. The expected
-backfill is 24,582 source rows, 24,429 canonical cleaned rows, and 1,890 daily labels.
-Named Docker volumes preserve PostgreSQL data and Kafka records/connector offsets.
-`docker compose stop` stops services while preserving those volumes.
+`GET /healthz` is unauthenticated process liveness. Other endpoints require
+`Authorization: Bearer <API_TOKEN>`. For a credential-safe status check on the host:
+
+```bash
+uv run --env-file .env python - <<'PYTHON'
+import os
+import httpx
+response = httpx.get(
+    "http://127.0.0.1:8000/pipeline/status",
+    headers={"Authorization": "Bearer " + os.environ["API_TOKEN"]},
+    timeout=15,
+)
+response.raise_for_status()
+print(response.json())
+PYTHON
+```
+
+## Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Password used when creating the local PostgreSQL volume |
+| `POSTGRES_DB` | Local database name, default `technocraft` |
+| `DATABASE_URL` | Host-side runtime connection at `127.0.0.1:55432` |
+| `SETUP_DATABASE_URL` | Host-side schema owner connection |
+| `CDC_DATABASE_URL` | Host-side direct replication preflight connection |
+| `API_DATABASE_URL` | Host-side HTTP database connection |
+| `DOCKER_DATABASE_URL` | Internal `postgres:5432` connection used by all Compose application services |
+| `API_TOKEN` | Private API credential; preserved during this migration |
+| `CORS_ORIGINS` | Optional comma-separated exact browser origins |
+| `POSTGRES_PORT`, `API_PORT`, `KAFKA_PORT`, `CONNECT_PORT` | Optional host-port overrides |
+
+The actual `.env` contains generated local database credentials and no Supabase
+credentials. Host URLs and `DOCKER_DATABASE_URL` refer to the same database with
+different hostnames/ports. Local development uses `sslmode=disable` on loopback
+and the private Docker network. PostgreSQL passwords are initialized when the
+volume is first created; changing only `.env` does not change an existing role's
+password. Keep the database password and all URL passwords consistent.
+
+Docker volumes `technocraft_postgres-data` and `technocraft_kafka-data` preserve
+records, features, source offsets, and connector state. Stop and resume with:
+
+```bash
+docker compose stop
+docker compose up -d --wait
+```
+
+For schema/data recovery and explicit reprocessing, see
+[architecture and recovery](docs/architecture.md). For a connector preflight:
+
+```bash
+docker compose exec backend uv run --frozen --no-dev technocraft preflight
+```
 
 ## API
 
-The API listens on `http://localhost:8000`. Send `Authorization: Bearer <API_TOKEN>`
-for each protected endpoint:
-
 | Endpoint | Result |
 | --- | --- |
-| `GET /healthz` | Process liveness; does not claim pipeline readiness |
-| `GET /pipeline/status` | Source/processed counts, publication progress, lag, slot WAL, worker and connector state |
-| `GET /features/schema` | Ordered feature names/types, category mapping, immutable artifact checksum |
-| `GET /transactions/{id}/features` | Processing state, canonical ID, quality flags, and Feast online features |
+| `GET /healthz` | Process liveness |
+| `GET /auth/me` | Authenticated local backend identity |
+| `GET /pipeline/status` | Processing totals, backfill state, lag, worker, connector, and replication slot |
+| `GET /features/schema` | Ordered features, category mappings, and artifact checksum |
+| `GET /transactions/{id}/features` | Processing state, canonical ID, quality flags, and Feast features |
+| `GET /dashboard/summary` | Current/previous metrics and percentage changes |
+| `GET /dashboard/trends` | Zero-filled daily/hourly activity |
+| `GET /dashboard/breakdown` | Metrics grouped by merchant, category, channel, or status |
+| `GET /merchants`, `GET /merchants/{id}` | Merchant directory and detail |
+| `GET /transactions`, `GET /transactions/{id}` | Canonical transaction browsing and source-ID resolution |
+| `GET /filters`, `GET /data/status` | Filter values, coverage, and freshness |
+| `GET /anomalies` | Explicit detection-unavailable state |
+| `GET /anomalies/{id}`, `GET /anomalies/{id}/explanation` | HTTP 503 until model integration |
 
-An unprocessed ID returns 404. Pending/quarantined records have no feature values.
-Duplicate source IDs resolve to the same canonical transaction. Card identifiers
-are never returned. Connector errors are summarized without their configuration
-or stack traces, which could contain credentials.
+Card identifiers and credentials are excluded from product responses. An unknown
+or unprocessed transaction ID returns 404; duplicate IDs resolve to the canonical
+record. See [the API guide](docs/backend-api.md) for filters and metric definitions.
 
-## Python development and tests with uv
+## Python development and verification
 
 ```bash
 uv sync --frozen
-uv run pytest -q
+uv run pytest -q -m 'not e2e'
 uv run ruff check src tests
 uv run ruff format --check src tests
 ```
 
-Database tests are skipped unless `TEST_DATABASE_URL` points to a disposable
-database whose name begins with `technocraft_test`. These tests reset that database's
-application schemas and source tables. For example, create `technocraft_test` in an
-isolated PostgreSQL container, then run:
+This workspace uses `.venv-backend` for backend development; prefix uv commands
+with `UV_PROJECT_ENVIRONMENT=.venv-backend` to preserve the existing data environment.
+To run the API directly on the host, stop its container and keep the other services
+running:
 
 ```bash
-TEST_DATABASE_URL='postgresql://postgres:password@localhost:5432/technocraft_test?sslmode=disable' uv run pytest -q -m 'not e2e'
+docker compose stop backend
+uv run --env-file .env technocraft serve
 ```
 
-The opt-in end-to-end test expects the fresh **local Compose profile** above, before
-loading data/starting the application. It creates the schema, imports the official
-data, starts a worker, and checks snapshot coverage, concurrent inserts, latency,
-hard restart, and Kafka replay. It only accepts localhost port 55432:
+Database integration tests require `TEST_DATABASE_URL` pointing to a disposable
+PostgreSQL database named `technocraft_test*`. They reset only that test database's
+application schemas and source tables; never use the main `technocraft` database.
+For example, the isolated test container in this workspace exposes port 55439.
+
+The opt-in end-to-end test requires a **disposable** local database named
+`technocraft_e2e*`, with no worker already running against that test database.
+It can share the local PostgreSQL server, Kafka broker, and Connect service:
+the test derives unique topic/group/connector/slot/publication names from its
+own database name, so it cannot consume or overwrite the main pipeline's state.
+Create the disposable database with `createdb` or use a separate Compose project.
+
+Set `E2E_DATABASE_URL` to that database's localhost connection, then run:
 
 ```bash
-E2E_DATABASE_URL='postgresql://postgres:local_development_only@127.0.0.1:55432/postgres?sslmode=disable' uv run pytest -q -s tests/test_e2e.py
+uv run pytest -q -s tests/test_e2e.py
 ```
 
-When running the Python backend on the host, use host-reachable database URLs,
-`KAFKA_BOOTSTRAP_SERVERS=localhost:59092` and
-`KAFKA_CONNECT_URL=http://localhost:18083`. Load environment configuration with
-`uv run --env-file .env technocraft ...`. The Compose defaults use service hostnames
-and are intended for commands executed inside its containers.
+Kafka and Connect default to localhost ports 59092 and 18083. Override
+`E2E_KAFKA_BOOTSTRAP_SERVERS` and `E2E_KAFKA_CONNECT_URL` when using a separate
+Compose project. The test checks the official snapshot, concurrent inserts,
+live latency, hard restart, and Kafka replay. It rejects non-local databases
+and names outside `technocraft_e2e*`; all arrival fixtures remain in that
+separate database. Remove its test connector/slot before deleting its database.
 
-See [architecture and recovery](docs/architecture.md) and the
-[Decision Log](docs/decision-log.md) for processing rules and operational details.
+See [verification results](docs/validation.md) and the
+[Decision Log](docs/decision-log.md) for recorded checks and design choices.
 
 ---
 
