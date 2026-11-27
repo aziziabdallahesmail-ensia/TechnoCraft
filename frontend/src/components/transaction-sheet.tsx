@@ -103,7 +103,7 @@ function ResizeHandle({
       aria-valuemin={MIN_WIDTH}
       tabIndex={0}
       title="Drag to resize · double-click to reset"
-      className="group/resize absolute inset-y-0 left-0 z-10 hidden w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none sm:flex"
+      className="group/resize absolute inset-y-0 left-0 z-10 hidden w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none select-none sm:flex"
       onPointerDown={(event) => {
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -288,197 +288,205 @@ export function TransactionSheet({
   return (
     <Sheet open={id !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
-        className="@container/panel w-full gap-0 overflow-y-auto sm:w-(--panel-w) sm:max-w-none"
+        className="gap-0 overflow-visible data-[side=right]:w-full data-[side=right]:sm:w-(--panel-w) data-[side=right]:sm:max-w-none"
         style={{ ["--panel-w" as string]: `${width}px` }}
       >
         <ResizeHandle width={width} onResize={setWidth} />
-        <SheetHeader className="border-b">
-          <SheetTitle className="flex items-center gap-2 text-lg">
-            Transaction #{id}
-            {tx && <StatusBadge status={tx.transaction_status} />}
-          </SheetTitle>
-          <SheetDescription>
-            {tx
-              ? `${tx.merchant_id} · ${fmtDateTime(tx.timestamp)} (Algiers time)`
-              : "Payment details, merchant context and the day's verdict."}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-6 p-5">
-          {detail.isPending && <Skeleton className="h-64 w-full" />}
-          {detail.isError && (
-            <ErrorState
-              error={detail.error}
-              onRetry={() => detail.refetch()}
-              compact
-            />
-          )}
-          {detail.data && (
-            <>
-              {detail.data.is_duplicate && (
-                <Alert>
-                  <CopyIcon />
-                  <AlertTitle>Duplicate record</AlertTitle>
-                  <AlertDescription>
-                    Exact repeat of transaction #{detail.data.canonical_id}. It
-                    is counted only once in every figure.
-                  </AlertDescription>
-                </Alert>
-              )}
-              {!tx && (
-                <Alert variant="destructive">
-                  <AlertTitle>Not used in the figures</AlertTitle>
-                  <AlertDescription>
-                    This record was rejected during cleaning
-                    {detail.data.reason
-                      ? ` (${humanize(detail.data.reason)})`
-                      : ""}
-                    , so its values are not shown.
-                  </AlertDescription>
-                </Alert>
-              )}
+        <div className="@container/panel flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <SheetHeader className="border-b">
+            <SheetTitle className="flex items-center gap-2 text-lg">
+              Transaction #{id}
+              {tx && <StatusBadge status={tx.transaction_status} />}
+            </SheetTitle>
+            <SheetDescription>
+              {tx
+                ? `${tx.merchant_id} · ${fmtDateTime(tx.timestamp)} (Algiers time)`
+                : "Payment details, merchant context and the day's verdict."}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-6 p-5">
+            {detail.isPending && <Skeleton className="h-64 w-full" />}
+            {detail.isError && (
+              <ErrorState
+                error={detail.error}
+                onRetry={() => detail.refetch()}
+                compact
+              />
+            )}
+            {detail.data && (
+              <>
+                {detail.data.is_duplicate && (
+                  <Alert>
+                    <CopyIcon />
+                    <AlertTitle>Duplicate record</AlertTitle>
+                    <AlertDescription>
+                      Exact repeat of transaction #{detail.data.canonical_id}.
+                      It is counted only once in every figure.
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {!tx && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Not used in the figures</AlertTitle>
+                    <AlertDescription>
+                      This record was rejected during cleaning
+                      {detail.data.reason
+                        ? ` (${humanize(detail.data.reason)})`
+                        : ""}
+                      , so its values are not shown.
+                    </AlertDescription>
+                  </Alert>
+                )}
 
-              {tx && (
-                <section>
-                  <h3 className="mb-1 font-semibold">Payment</h3>
-                  <dl>
-                    <Row label="Amount">
-                      <span className="text-base font-bold tabular-nums">
-                        {fmtAmount(tx.amount)}
-                      </span>
-                    </Row>
-                    <Row label="Status">
-                      <StatusBadge status={tx.transaction_status} />
-                    </Row>
-                    <Row label="Channel">{displayKey(tx.payment_channel)}</Row>
-                    <Row label="Merchant">
-                      {tx.merchant_id} · {displayKey(tx.merchant_category)}
-                    </Row>
-                    <Row label="Time (Algiers)">
-                      {fmtDateTime(tx.timestamp)}
-                    </Row>
-                  </dl>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      nativeButton={false}
-                      render={
-                        <Link
-                          to={`/merchants/${encodeURIComponent(tx.merchant_id)}`}
-                        />
-                      }
-                    >
-                      <StoreIcon data-icon="inline-start" />
-                      Open merchant
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      nativeButton={false}
-                      render={
-                        <Link
-                          to={`/transactions?merchant_id=${encodeURIComponent(tx.merchant_id)}&start_date=${tx.transaction_day}&end_date=${tx.transaction_day}`}
-                        />
-                      }
-                    >
-                      <ArrowLeftRightIcon data-icon="inline-start" />
-                      Merchant&apos;s payments that day
-                    </Button>
-                  </div>
-                </section>
-              )}
+                {tx && (
+                  <section>
+                    <h3 className="mb-1 font-semibold">Payment</h3>
+                    <dl>
+                      <Row label="Amount">
+                        <span className="text-base font-bold tabular-nums">
+                          {fmtAmount(tx.amount)}
+                        </span>
+                      </Row>
+                      <Row label="Status">
+                        <StatusBadge status={tx.transaction_status} />
+                      </Row>
+                      <Row label="Channel">
+                        {displayKey(tx.payment_channel)}
+                      </Row>
+                      <Row label="Merchant">
+                        {tx.merchant_id} · {displayKey(tx.merchant_category)}
+                      </Row>
+                      <Row label="Time (Algiers)">
+                        {fmtDateTime(tx.timestamp)}
+                      </Row>
+                    </dl>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={
+                          <Link
+                            to={`/merchants/${encodeURIComponent(tx.merchant_id)}`}
+                          />
+                        }
+                      >
+                        <StoreIcon data-icon="inline-start" />
+                        Open merchant
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={
+                          <Link
+                            to={`/transactions?merchant_id=${encodeURIComponent(tx.merchant_id)}&start_date=${tx.transaction_day}&end_date=${tx.transaction_day}`}
+                          />
+                        }
+                      >
+                        <ArrowLeftRightIcon data-icon="inline-start" />
+                        Merchant&apos;s payments that day
+                      </Button>
+                    </div>
+                  </section>
+                )}
 
-              {tx && (
+                {tx && (
+                  <section>
+                    <h3 className="mb-2 font-semibold">
+                      Compared with this merchant&apos;s usual activity
+                    </h3>
+                    <MerchantContext id={id as number} amount={tx.amount} />
+                  </section>
+                )}
+
                 <section>
-                  <h3 className="mb-2 font-semibold">
-                    Compared with this merchant&apos;s usual activity
+                  <h3 className="mb-1 font-semibold">
+                    AI verdict for the merchant&apos;s day
                   </h3>
-                  <MerchantContext id={id as number} amount={tx.amount} />
+                  <p className="mb-2 text-sm text-muted-foreground">
+                    The AI judges each merchant&apos;s whole day (Algiers time),
+                    not single payments. This is the verdict for the day of this
+                    payment.
+                  </p>
+                  {detection.isPending && <Skeleton className="h-10 w-full" />}
+                  {detection.isError && (
+                    <p className="text-sm text-muted-foreground">
+                      Verdict unavailable right now.
+                    </p>
+                  )}
+                  {detection.data && (
+                    <Badge variant="outline">
+                      {humanize(detection.data.state)}
+                    </Badge>
+                  )}
+                  {detection.data?.state === "awaiting_day_close" && (
+                    <p className="mt-2 text-sm">
+                      The day is evaluated shortly after midnight (Algiers
+                      time).
+                    </p>
+                  )}
+                  {detection.data?.result && (
+                    <p className="mt-2 text-sm">
+                      {detection.data.result.is_anomaly ? (
+                        <span className="font-semibold text-[color:var(--status-critical)]">
+                          Unusual activity detected
+                        </span>
+                      ) : (
+                        "No anomaly detected"
+                      )}{" "}
+                      · score {Math.round(detection.data.result.score * 100)}
+                      /100
+                    </p>
+                  )}
+                  {detection.data?.result?.episode_id && (
+                    <Button
+                      variant="link"
+                      className="mt-1 h-auto p-0"
+                      nativeButton={false}
+                      render={
+                        <Link
+                          to={`/anomalies/${encodeURIComponent(detection.data.result.episode_id)}`}
+                        />
+                      }
+                    >
+                      See the anomaly and its explanation
+                      <ChevronRightIcon data-icon="inline-end" />
+                    </Button>
+                  )}
                 </section>
-              )}
 
-              <section>
-                <h3 className="mb-1 font-semibold">
-                  AI verdict for the merchant&apos;s day
-                </h3>
-                <p className="mb-2 text-sm text-muted-foreground">
-                  The AI judges each merchant&apos;s whole day (Algiers time),
-                  not single payments. This is the verdict for the day of this
-                  payment.
-                </p>
-                {detection.isPending && <Skeleton className="h-10 w-full" />}
-                {detection.isError && (
-                  <p className="text-sm text-muted-foreground">
-                    Verdict unavailable right now.
-                  </p>
-                )}
-                {detection.data && (
-                  <Badge variant="outline">
-                    {humanize(detection.data.state)}
-                  </Badge>
-                )}
-                {detection.data?.state === "awaiting_day_close" && (
-                  <p className="mt-2 text-sm">
-                    The day is evaluated shortly after midnight (Algiers time).
-                  </p>
-                )}
-                {detection.data?.result && (
-                  <p className="mt-2 text-sm">
-                    {detection.data.result.is_anomaly ? (
-                      <span className="font-semibold text-[color:var(--status-critical)]">
-                        Unusual activity detected
-                      </span>
-                    ) : (
-                      "No anomaly detected"
-                    )}{" "}
-                    · score {Math.round(detection.data.result.score * 100)}/100
-                  </p>
-                )}
-                {detection.data?.result?.episode_id && (
-                  <Button
-                    variant="link"
-                    className="mt-1 h-auto p-0"
-                    nativeButton={false}
-                    render={
-                      <Link
-                        to={`/anomalies/${encodeURIComponent(detection.data.result.episode_id)}`}
-                      />
-                    }
-                  >
-                    See the anomaly and its explanation
-                    <ChevronRightIcon data-icon="inline-end" />
-                  </Button>
-                )}
-              </section>
+                <section>
+                  <h3 className="mb-2 font-semibold">Data quality</h3>
+                  <QualityFlags flags={detail.data.quality_flags} />
+                </section>
 
-              <section>
-                <h3 className="mb-2 font-semibold">Data quality</h3>
-                <QualityFlags flags={detail.data.quality_flags} />
-              </section>
-
-              <Separator />
-              <details className="text-sm">
-                <summary className="cursor-pointer text-muted-foreground select-none hover:text-foreground">
-                  Technical details
-                </summary>
-                <dl className="mt-2">
-                  <Row label="Source ID">#{detail.data.source_id}</Row>
-                  <Row label="Processing">
-                    {humanize(detail.data.processing_state)}
-                  </Row>
-                  {tx && (
-                    <Row label="Data split">{SPLIT_LABEL[tx.source_split]}</Row>
-                  )}
-                  {tx && (
-                    <Row label="Publication">
-                      {humanize(tx.processing_state)}
+                <Separator />
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-muted-foreground select-none hover:text-foreground">
+                    Technical details
+                  </summary>
+                  <dl className="mt-2">
+                    <Row label="Source ID">#{detail.data.source_id}</Row>
+                    <Row label="Processing">
+                      {humanize(detail.data.processing_state)}
                     </Row>
-                  )}
-                  <Row label="Pipeline version">{detail.data.version}</Row>
-                </dl>
-              </details>
-            </>
-          )}
+                    {tx && (
+                      <Row label="Data split">
+                        {SPLIT_LABEL[tx.source_split]}
+                      </Row>
+                    )}
+                    {tx && (
+                      <Row label="Publication">
+                        {humanize(tx.processing_state)}
+                      </Row>
+                    )}
+                    <Row label="Pipeline version">{detail.data.version}</Row>
+                  </dl>
+                </details>
+              </>
+            )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>
