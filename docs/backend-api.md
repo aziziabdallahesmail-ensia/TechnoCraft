@@ -157,7 +157,7 @@ is undefined. `previous_period` makes the comparison dates explicit.
 | `GET /transactions/{source_id}` | Source outcome, canonical ID, duplicate flag, quality flags, and canonical transaction if available |
 | `GET /filters` | Distinct merchant/category/channel/status/split values matching the selected filters |
 | `GET /data/status` | Effective filters, coverage, and data freshness |
-| `GET /anomalies` | AI-engine anomaly episodes, highest score first; merchant/category/split/date/type/criticality filters and pagination |
+| `GET /anomalies` | AI-engine anomaly episodes, highest score first; merchant/category/split/date/type/criticality filters and pagination. Each carries its predicted `anomaly_type`, `type_confidence`, `type_scores` (evidence share per type) and `type_runner_up` (mixed incidents) |
 | `GET /anomalies/{id}` | One immutable run-scoped episode (`{run_uuid}:EP-0001`); 404 if unknown |
 | `GET /anomalies/{id}/explanation` | Grounded EN/FR explanation of the episode's peak day; 404 if unknown |
 | `GET /model` | Selected model and held-out reference metrics; `submission: null` in live database mode |

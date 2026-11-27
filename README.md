@@ -142,6 +142,8 @@ The anomaly screens show the results of the integrated **AI engine**: 32 anomaly
 
 The prediction file is **`backend/outputs/y_pred_anomalies.csv`** (711 rows, template order, 50 flagged). `GET /model` shows its SHA-256.
 
+Each detected incident also gets a predicted **anomaly type** with a confidence (7 / 7 labelled incidents typed correctly); the per-day types for the test period are in `backend/outputs/y_pred_anomaly_types.csv`. See [docs/models/ANOMALY_TYPES.md](docs/models/ANOMALY_TYPES.md).
+
 The containers serve the engine's stored results and do not need the ML packages. To re-run the engine (about 3 minutes, deterministic) and then serve the new results:
 
 ```bash

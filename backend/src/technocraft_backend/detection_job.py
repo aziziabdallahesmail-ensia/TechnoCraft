@@ -4,7 +4,8 @@ import pickle
 import sys
 from pathlib import Path
 
-from .anomaly_results import SIGNAL_TO_TYPE, explanation_from_facts
+from .anomaly_results import explanation_from_facts
+from .anomaly_typing import signal_type, type_incidents
 from .detection_inputs import json_safe
 
 
@@ -20,6 +21,7 @@ def evaluate(inputs, run_id):
             "cutoff": result.daily.date_str.max(),
         }
     )
+    typed = type_incidents(result.daily[result.daily.is_anomaly == 1])
     episodes = []
     for ep in result.episodes.to_dict("records"):
         days = result.daily[result.daily.episode_id == ep["episode_id"]]
@@ -27,11 +29,15 @@ def evaluate(inputs, run_id):
         external_id = f"{run_id}:{ep['episode_id']}"
         facts = result.facts[(ep["merchant_id"], peak.date_str)]
         source_split = "train" if ep["start"] <= lineage["training_cutoff"] else "live"
+        kind = typed.loc[ep["episode_id"]] if ep["episode_id"] in typed.index else None
         payload = {
             "id": external_id,
             "merchant_id": ep["merchant_id"],
             "period": {"start_date": ep["start"], "end_date": ep["end"]},
-            "anomaly_type": SIGNAL_TO_TYPE.get(ep["signal"], "ATYPICAL_SURGE"),
+            "anomaly_type": signal_type(ep["signal"]) if kind is None else kind["anomaly_type"],
+            "type_confidence": None if kind is None else kind["type_confidence"],
+            "type_scores": None if kind is None else kind["type_scores"],
+            "type_runner_up": None if kind is None else kind["type_runner_up"],
             "score": round(float(ep["peak_score"]) / 100, 4),
             "criticality": ep["criticality"].lower(),
             "engine_signal": ep["signal"],

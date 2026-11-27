@@ -202,6 +202,11 @@ export interface Anomaly {
   anomaly_type: AnomalyType
   score: number
   criticality: Criticality
+  /** Predicted over the whole incident: share of detector evidence per official type. */
+  type_confidence?: number | null
+  type_scores?: Partial<Record<AnomalyType, number>> | null
+  /** Second type with a large share (mixed incident), if any. */
+  type_runner_up?: AnomalyType | null
   run_id?: string | null
   cutoff?: string | null
   engine_signal?: string | null

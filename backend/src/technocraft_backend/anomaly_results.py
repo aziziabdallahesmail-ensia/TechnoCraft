@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .anomaly_typing import SIGNAL_TO_TYPE, type_incidents  # noqa: F401 (re-exported)
 from .ml import config as ml_config
 from .ml.pipeline.explain import build_facts, render
 from .schemas import filter_values
@@ -34,20 +35,7 @@ INCIDENTS_FILE = "systemic_incidents.json"
 SELECTION_FILE = "model_selection.json"
 SUBMISSION_FILE = "y_pred_anomalies.csv"
 
-# Engine signal -> official taxonomy (y_train_labels.csv). Checked on the labelled
-# training days: SURGE_VOLUME matches every ATYPICAL_SURGE label; the others are 1:1.
-SIGNAL_TO_TYPE = {
-    "DROP_VOLUME": "DROP_VOLUME",
-    "DRIFT_DOWN": "DROP_VOLUME",
-    "INTERRUPTION": "INTERRUPTION",
-    "SPIKE_AMOUNT": "SPIKE_AMOUNT",
-    "SPIKE_DECLINED": "SPIKE_DECLINED",
-    "SURGE_VOLUME": "ATYPICAL_SURGE",
-    "ATYPICAL": "ATYPICAL_SURGE",
-    "SPIKE_CANCELLED": "ATYPICAL_SURGE",
-    "SPIKE_REFUNDED": "ATYPICAL_SURGE",
-    "CHANNEL_SHIFT": "ATYPICAL_SURGE",
-}
+# The official type of an incident is predicted over all of its days (see anomaly_typing).
 
 
 class ResultsUnavailable(Exception):
@@ -118,7 +106,7 @@ def _load(artifacts: str, outputs: str, _mtime: int) -> EngineResults:
             "signal": grouped["signal"].agg(lambda s: s.value_counts().index[0]),
         }
     )
-    episodes["anomaly_type"] = episodes["signal"].map(SIGNAL_TO_TYPE).fillna("ATYPICAL_SURGE")
+    episodes = episodes.join(type_incidents(days))
     episodes["criticality"] = peak.set_index("episode_id")["criticality"].str.lower()
     episodes["peak_date"] = peak.set_index("episode_id")["date_str"]
     episodes = episodes.reset_index().sort_values(
@@ -171,6 +159,9 @@ def to_anomaly(row) -> dict:
             "end_date": date.fromisoformat(row["end"]),
         },
         "anomaly_type": row["anomaly_type"],
+        "type_confidence": float(row["type_confidence"]),
+        "type_scores": row["type_scores"],
+        "type_runner_up": row["type_runner_up"] if isinstance(row["type_runner_up"], str) else None,
         "score": round(float(row["engine_score"]) / 100, 4),
         "criticality": row["criticality"],
         "engine_signal": row["signal"],

@@ -319,6 +319,15 @@ def _period(rows: pd.DataFrame) -> dict:
     }
 
 
+def _incident_type(episode_id: str, signal: str) -> str:
+    """Predicted type of a served incident; the signal's type if the incident is unknown."""
+    try:
+        typed = anomaly_results.load().episodes.set_index("episode_id").anomaly_type
+    except anomaly_results.ResultsUnavailable:
+        typed = {}
+    return typed.get(episode_id) or anomaly_results.SIGNAL_TO_TYPE.get(signal, "ATYPICAL_SURGE")
+
+
 def brief(merchant_id: str, days: int = 28) -> dict | None:
     s = scores()
     mine = s[s.merchant_id == merchant_id].sort_values("date")
@@ -346,7 +355,7 @@ def brief(merchant_id: str, days: int = 28) -> dict | None:
                 "start": g.date_str.min(),
                 "end": g.date_str.max(),
                 "days": int(len(g)),
-                "official_type": anomaly_results.SIGNAL_TO_TYPE.get(worst.signal, "ATYPICAL_SURGE"),
+                "official_type": _incident_type(ep_id, worst.signal),
                 "engine_signal": worst.signal,
                 "criticality": str(worst.criticality).lower(),
                 "score": round(float(g.anomaly_score.max()) / 100, 4),

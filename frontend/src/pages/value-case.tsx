@@ -200,7 +200,7 @@ export function ValueCasePage() {
     <>
       <PageHeader
         title="Value case"
-        description="What the AI engine is worth in a year, compared with no monitoring. Detection quality is measured; you set the business assumptions."
+        description="What the AI engine is worth in a year, compared with no monitoring. Detection quality is measured; business assumptions are adjustable."
       />
       {query.isPending ? (
         <Skeleton className="h-96 w-full" />
@@ -211,7 +211,7 @@ export function ValueCasePage() {
         current && (
           <>
             <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <StatTile label="Yearly savings vs no monitoring" value={<CountUp value={savingVsNone} format={(x) => fmtMoney(x)} />} sub="estimated, with your assumptions" />
+              <StatTile label="Yearly savings vs no monitoring" value={<CountUp value={savingVsNone} format={(x) => fmtMoney(x)} />} sub="estimated from the business assumptions" />
               <StatTile
                 label="Incidents caught"
                 value={fmtPercent(v.detection.engine.recall, 0)}
@@ -240,9 +240,9 @@ export function ValueCasePage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <SlidersHorizontalIcon className="size-4 text-muted-foreground" />
-                    Your assumptions
+                    Business assumptions
                   </CardTitle>
-                  <CardDescription>Move a slider: every figure updates instantly.</CardDescription>
+                  <CardDescription>Estimates behind the yearly figures. Adjust to match operations.</CardDescription>
                   <CardAction>
                     <Button variant="ghost" size="sm" onClick={() => setA(null)} disabled={!a}>
                       <RotateCcwIcon data-icon="inline-start" />
