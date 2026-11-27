@@ -10,6 +10,22 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { ApiError } from "@/lib/api"
 import { AuthProvider } from "@/lib/auth"
 
+// After a redeploy, an open tab still references the old build's page chunks,
+// which no longer exist. Reload once to pick up the new build instead of
+// showing an error (the guard prevents a reload loop if the server is down).
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "satim.chunk-reload-at"
+  try {
+    const last = Number(sessionStorage.getItem(key))
+    if (Date.now() - last < 10_000) return
+    sessionStorage.setItem(key, String(Date.now()))
+  } catch {
+    // storage unavailable: still reload once
+  }
+  event.preventDefault()
+  window.location.reload()
+})
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
