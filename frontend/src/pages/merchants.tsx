@@ -1,22 +1,62 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { SearchIcon, StoreIcon, XIcon } from "lucide-react"
-import * as React from "react"
+import { format, parseISO } from "date-fns"
+import { HeartPulseIcon, SearchIcon, StoreIcon, XIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import { PageHeader } from "@/components/app-shell"
 import { FilterBar } from "@/components/filter-bar"
 import { EmptyState, ErrorState, StaleBanner, TableSkeleton } from "@/components/states"
-import { downloadCsv, ExportButton, Pager, rowProps, SortableHead } from "@/components/table-tools"
-import { Badge } from "@/components/ui/badge"
+import { downloadCsv, ExportButton, rowProps } from "@/components/table-tools"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApi } from "@/lib/auth"
 import { useFilterLink, useFilters, useUrlState } from "@/lib/filters"
-import { displayKey, fmtAmount, fmtDate, fmtDateTime, fmtInt, fmtPercent } from "@/lib/format"
+import { fmtDate, fmtInt, fmtMoney } from "@/lib/format"
+import type { HealthStatus, MerchantHealth } from "@/lib/ops-types"
+import { cn } from "cn"
 
-type SortKey = "merchant_id" | "transaction_count" | "total_amount" | "last_transaction_at"
+export const HEALTH_COLOR: Record<HealthStatus, string> = {
+  Healthy: "var(--status-good)",
+  "Under watch": "var(--status-warning)",
+  "Needs action": "var(--status-critical)",
+  Unknown: "var(--muted-foreground)",
+}
+
+/** Health ring: 100 = behaves exactly as usual; the arc and colour drop with unusual activity. */
+export function HealthRing({ value, status, size = 40 }: { value: number | null; status: HealthStatus; size?: number }) {
+  const r = (size - 6) / 2
+  const c = 2 * Math.PI * r
+  const pct = Math.max(0, Math.min(100, value ?? 0)) / 100
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} role="img" aria-label={`Health ${value ?? "unknown"} of 100, ${status}`}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={4} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={HEALTH_COLOR[status]} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${c * pct} ${c}`} className="transition-[stroke-dasharray] duration-700" />
+      </svg>
+      <span className="absolute text-[11px] font-bold tabular-nums">{value === null ? "—" : Math.round(value)}</span>
+    </span>
+  )
+}
+
+/** Daily transactions as a small line; flagged days as red dots. */
+export function Sparkline({ values, flagged, width = 132, height = 30 }: { values: (number | null)[]; flagged: number[]; width?: number; height?: number }) {
+  const nums = values.map((v) => v ?? 0)
+  const max = Math.max(...nums, 1)
+  const step = values.length > 1 ? width / (values.length - 1) : width
+  const y = (v: number) => height - 3 - (v / max) * (height - 6)
+  const path = nums.map((v, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)} ${y(v).toFixed(1)}`).join(" ")
+  return (
+    <svg width={width} height={height} className="overflow-visible" aria-hidden>
+      <path d={`${path} L${width} ${height} L0 ${height} Z`} fill="var(--chart-1)" fillOpacity={0.12} />
+      <path d={path} fill="none" stroke="var(--chart-1)" strokeWidth={1.6} strokeLinejoin="round" />
+      {nums.map((v, i) => (flagged[i] ? <circle key={i} cx={i * step} cy={y(v)} r={2.6} fill="var(--status-critical)" stroke="var(--card)" strokeWidth={1} /> : null))}
+    </svg>
+  )
+}
+
+const STATUSES: HealthStatus[] = ["Needs action", "Under watch", "Healthy"]
 
 export function MerchantsPage() {
   const api = useApi()
@@ -24,124 +64,144 @@ export function MerchantsPage() {
   const link = useFilterLink()
   const navigate = useNavigate()
   const [q, setQ] = useUrlState<string>("q", "")
-  const [draft, setDraft] = React.useState(q)
-  const [sortBy, setSortBy] = useUrlState<SortKey>("sort", "transaction_count")
-  const [order, setOrder] = useUrlState<"asc" | "desc">("order", "desc")
-  const [pageText, setPage] = useUrlState<string>("page", "1")
-  const [sizeText, setSize] = useUrlState<string>("size", "25")
-  const page = Math.max(1, Number(pageText) || 1)
-  const size = Number(sizeText) || 25
-
-  // Debounced search keeps typing responsive and avoids a request per keystroke.
-  React.useEffect(() => {
-    const id = setTimeout(() => {
-      if (draft.trim() !== q) setQ(draft.trim() || null, { resetPage: true })
-    }, 300)
-    return () => clearTimeout(id)
-  }, [draft, q, setQ])
-
+  const [status, setStatus] = useUrlState<string>("status", "")
   const query = useQuery({
-    queryKey: ["merchants", filters, q, sortBy, order, page, size],
-    queryFn: ({ signal }) =>
-      api.merchants(filters, { q: q || undefined, sort_by: sortBy, order, limit: size, offset: (page - 1) * size }, signal),
+    queryKey: ["ops-merchants", filters.start_date, filters.end_date, filters.merchant_category],
+    queryFn: ({ signal }) => api.merchantDirectory(filters, signal),
     placeholderData: keepPreviousData,
   })
-  const data = query.data
-  const open = (id: string) => navigate(link(`/merchants/${encodeURIComponent(id)}`, { merchant_id: null }))
-
+  const d = query.data
+  const items: MerchantHealth[] = (d?.items ?? []).filter(
+    (m) => (!q || m.merchant_id.toLowerCase().includes(q.toLowerCase()) || m.category.toLowerCase().includes(q.toLowerCase())) && (!status || m.status === status)
+  )
+  const first = d?.days[0]
+  const last = d?.days[d.days.length - 1]
   return (
     <>
-      <PageHeader
-        title="Merchants"
-        description={data ? `${fmtInt(data.total)} merchants · activity ${fmtDate(data.context.filters.start_date)} – ${fmtDate(data.context.filters.end_date)}` : "Merchant directory"}
-        actions={
-          <ExportButton
-            disabled={!data?.items.length}
-            onClick={() =>
-              data &&
-              downloadCsv(
-                "merchants.csv",
-                data.items.map((m) => ({
-                  merchant_id: m.merchant_id,
-                  transactions: m.transaction_count,
-                  total_amount: m.total_amount,
-                  average_amount: m.average_amount,
-                  declined_count: m.declined_count,
-                  declined_rate: m.declined_rate,
-                  categories: m.merchant_categories,
-                  channels: m.payment_channels,
-                  last_transaction_at: m.last_transaction_at,
-                }))
-              )
-            }
-          />
-        }
-      >
-        <FilterBar context={data?.context} hide={["merchant_id"]} />
+      <PageHeader title="Merchants" description="Every merchant's health at a glance: 100 means it behaves exactly as usual. The least healthy merchants come first.">
+        <FilterBar context={d?.context} hide={["merchant_id", "payment_channel", "transaction_status", "source_split"]} />
       </PageHeader>
+      <StaleBanner query={query} />
+      {d && (
+        <section className="grid grid-cols-3 gap-3">
+          {STATUSES.map((s) => {
+            const active = status === s
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStatus(active ? null : s)}
+                aria-pressed={active}
+                className={cn("flex items-center gap-3 rounded-xl bg-tile p-3.5 text-left transition hover:ring-1 hover:ring-border", active && "ring-2 ring-foreground/60")}
+              >
+                <span className="size-3 rounded-full" style={{ background: HEALTH_COLOR[s] }} />
+                <span className="flex flex-col">
+                  <span className="text-[0.7rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{s}</span>
+                  <span className="text-xl font-bold tabular-nums">{d.counts[s as keyof typeof d.counts] ?? 0}</span>
+                </span>
+              </button>
+            )
+          })}
+        </section>
+      )}
       <Card>
-        <CardContent className="flex flex-col gap-3">
-          <div className="relative max-w-sm">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search merchant ID…" className="pl-8" aria-label="Search merchants" />
-            {draft && (
-              <Button variant="ghost" size="icon-xs" className="absolute top-1/2 right-1.5 -translate-y-1/2" onClick={() => setDraft("")} aria-label="Clear search">
-                <XIcon />
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full max-w-xs">
+              <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value || null)} placeholder="Search merchant or category" className="pl-8" aria-label="Search merchants" />
+            </div>
+            {(q || status) && (
+              <Button variant="ghost" size="sm" onClick={() => (setQ(null), setStatus(null))}>
+                <XIcon data-icon="inline-start" />
+                Clear
               </Button>
             )}
+            <span className="ml-auto text-sm text-muted-foreground">{fmtInt(items.length)} merchants</span>
+            <ExportButton
+              disabled={!items.length}
+              onClick={() =>
+                downloadCsv(
+                  "merchants-health.csv",
+                  items.map((m) => ({
+                    merchant_id: m.merchant_id,
+                    category: m.category,
+                    health: m.health,
+                    status: m.status,
+                    transactions: m.transactions,
+                    accepted_value_dzd: m.accepted_value,
+                    anomaly_days: m.anomaly_days,
+                    episodes: m.episodes,
+                    last_flagged: m.last_flagged,
+                  }))
+                )
+              }
+            />
           </div>
-          <StaleBanner query={query} />
           {query.isPending ? (
             <TableSkeleton />
-          ) : query.isError && !data ? (
+          ) : query.isError && !d ? (
             <ErrorState error={query.error} onRetry={() => query.refetch()} />
-          ) : !data?.items.length ? (
-            <EmptyState icon={StoreIcon} title="No merchants match" description={q ? `No merchant ID contains “${q}”.` : "Try removing some filters."} />
+          ) : items.length === 0 ? (
+            <EmptyState icon={StoreIcon} title="No merchants match" description="Try another search or status." />
           ) : (
-            <>
-              <div className={query.isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <SortableHead column="merchant_id" sortBy={sortBy} order={order} onSort={(c, o) => { setSortBy(c, { resetPage: true }); setOrder(o) }}>Merchant</SortableHead>
-                      <TableHead className="hidden md:table-cell">Category</TableHead>
-                      <TableHead className="hidden lg:table-cell">Channels</TableHead>
-                      <SortableHead column="transaction_count" className="text-right" sortBy={sortBy} order={order} onSort={(c, o) => { setSortBy(c, { resetPage: true }); setOrder(o) }}>Transactions</SortableHead>
-                      <SortableHead column="total_amount" className="text-right" sortBy={sortBy} order={order} onSort={(c, o) => { setSortBy(c, { resetPage: true }); setOrder(o) }}>Value</SortableHead>
-                      <TableHead className="hidden text-right sm:table-cell">Avg amount</TableHead>
-                      <TableHead className="text-right">Rejection rate</TableHead>
-                      <SortableHead column="last_transaction_at" className="hidden xl:table-cell" sortBy={sortBy} order={order} onSort={(c, o) => { setSortBy(c, { resetPage: true }); setOrder(o) }}>Last transaction</SortableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.items.map((m) => (
-                      <TableRow key={m.merchant_id} {...rowProps(() => open(m.merchant_id))} aria-label={`Open merchant ${m.merchant_id}`}>
-                        <TableCell className="font-medium">
-                          {m.merchant_id}
-                          {m.transaction_count === 0 && (
-                            <Badge variant="outline" className="ml-2 text-muted-foreground">
-                              inactive
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="hidden max-w-48 truncate md:table-cell">{m.merchant_categories.map(displayKey).join(", ") || "—"}</TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          <div className="flex flex-wrap gap-1">
-                            {m.payment_channels.length ? m.payment_channels.map((c) => <Badge key={c} variant="secondary">{displayKey(c)}</Badge>) : "—"}
+            <div className="overflow-x-auto rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">Health</TableHead>
+                    <TableHead>Merchant</TableHead>
+                    <TableHead>
+                      Daily transactions{" "}
+                      {first && last && (
+                        <span className="font-normal text-muted-foreground">
+                          ({format(parseISO(first), "d MMM")} – {format(parseISO(last), "d MMM")})
+                        </span>
+                      )}
+                    </TableHead>
+                    <TableHead className="text-right">Transactions</TableHead>
+                    <TableHead className="text-right">Accepted value</TableHead>
+                    <TableHead className="text-right">Unusual days</TableHead>
+                    <TableHead>Latest problem</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((m) => (
+                    <TableRow key={m.merchant_id} {...rowProps(() => navigate(link(`/merchants/${encodeURIComponent(m.merchant_id)}`)))}>
+                      <TableCell className="pl-4">
+                        <HealthRing value={m.health} status={m.status} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span className="font-medium">{m.merchant_id}</span>
+                          <span className="text-xs text-muted-foreground">{m.category}</span>
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-xs" style={{ color: HEALTH_COLOR[m.status] }}>
+                            <HeartPulseIcon className="size-3" />
+                            {m.status}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Sparkline values={m.spark} flagged={m.spark_flagged} />
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{fmtInt(m.transactions)}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{fmtMoney(m.accepted_value)}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{m.anomaly_days ? fmtInt(m.anomaly_days) : <span className="text-muted-foreground">0</span>}</TableCell>
+                      <TableCell className="text-sm">
+                        {m.last_flagged ? (
+                          <div className="flex flex-col">
+                            <span>{m.worst_type}</span>
+                            <span className="text-xs text-muted-foreground">last on {fmtDate(m.last_flagged)}</span>
                           </div>
-                        </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">{fmtInt(m.transaction_count)}</TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">{fmtAmount(m.total_amount)}</TableCell>
-                        <TableCell className="hidden text-right font-mono tabular-nums sm:table-cell">{fmtAmount(m.average_amount)}</TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">{fmtPercent(m.declined_rate)}</TableCell>
-                        <TableCell className="hidden text-muted-foreground xl:table-cell">{fmtDateTime(m.last_transaction_at)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <Pager total={data.total} page={page} pageSize={size} onPage={(p) => setPage(String(p))} onPageSize={(s) => { setSize(String(s), { resetPage: true }) }} />
-            </>
+                        ) : (
+                          <span className="text-muted-foreground">None</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

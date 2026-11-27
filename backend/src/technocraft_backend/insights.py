@@ -176,6 +176,67 @@ def anomaly_xai(
     }
 
 
+# ---------------------------------------------------------------- root-cause explainer (SHAP)
+def _rootcause() -> dict | None:
+    return _insight("rootcause.json")
+
+
+def _rc_summary(item: dict | None, top: int = 3) -> dict | None:
+    """Compact form for lists: verdict, strongest drivers pushing up, first recommendation."""
+    if not item:
+        return None
+    up = [d for d in item["drivers"] if d["phi"] > 0][:top]
+    return {
+        "verdict": item["verdict"],
+        "drivers": [{k: d[k] for k in ("label", "display", "phi", "family")} for d in up],
+        "recommendations": item["recommendations"],
+    }
+
+
+def root_cause(
+    anomaly_id: str,
+    merchant_id: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
+) -> dict | None:
+    """Business-level explanation of an anomaly episode (TreeSHAP of the root-cause explainer)."""
+    rc = _rootcause()
+    if rc is None:
+        raise InsightUnavailable(
+            "Root-cause explanations are produced by `python -m "
+            "technocraft_backend.ml.pipeline.export_rootcause`, then rebuild the backend."
+        )
+    if merchant_id and start:
+        stop = (end or start).isoformat()
+        days = [
+            d
+            for d in rc["days"].values()
+            if d["merchant_id"] == merchant_id and start.isoformat() <= d["date"] <= stop
+        ]
+    else:
+        days = [d for d in rc["days"].values() if d.get("episode_id") == anomaly_id]
+    days = sorted(days, key=lambda d: d["date"])
+    if not days:
+        return None
+    flagged = [d for d in days if d["flagged"]] or days
+    episode = rc["episodes"].get(flagged[0].get("episode_id") or "", None)
+    if episode is None:
+        from .ml.pipeline.export_rootcause import aggregate
+
+        episode = aggregate(flagged)
+    incident_id = next((d["incident_id"] for d in flagged if d.get("incident_id")), None)
+    return {
+        "anomaly_id": anomaly_id,
+        "merchant_id": flagged[0]["merchant_id"],
+        "episode": episode,
+        "days": {d["date"]: d for d in days},
+        "incident": _rc_summary(rc["incidents"].get(incident_id)) if incident_id else None,
+        "incident_id": incident_id,
+        "model": rc["model"],
+        "importance": rc["importance"],
+    }
+
+
 # ---------------------------------------------------------------- triage ("what first")
 def _bounds() -> tuple[str, str]:
     s = scores()
@@ -194,6 +255,12 @@ def triage(as_of: date | None = None) -> dict:
         inc["anomaly_ids"] = inc.get("episodes", [])
         for key in ("peak_score", "mean_evidence", "impact_dzd"):
             inc[key] = _num(inc.get(key))
+        rc = _rootcause() or {}
+        explained = (rc.get("incidents") or {}).get(inc["incident_id"]) or next(
+            (rc.get("episodes", {}).get(e) for e in inc.get("episodes", []) if e in rc.get("episodes", {})),
+            None,
+        )
+        inc["root_cause_ai"] = _rc_summary(explained)
     counts: dict[str, int] = {}
     for inc in incidents:
         counts[inc["status"]] = counts.get(inc["status"], 0) + 1
@@ -221,6 +288,7 @@ def network() -> dict:
         incidents.append(
             {
                 **inc,
+                "root_cause_ai": _rc_summary(((_rootcause() or {}).get("incidents") or {}).get(inc["incident_id"]), 4),
                 "flagged_merchants": sorted(rows.merchant_id.unique().tolist()),
                 "anomaly_ids": sorted(rows.episode_id.dropna().unique().tolist()),
             }
@@ -379,7 +447,7 @@ def _shap_items(shap: dict | None, labels: dict) -> list[dict] | None:
 
 
 def _forecast_selection(target: str) -> dict | None:
-    """The benchmark leaderboard that chose the served forecaster (artifacts/model_selection.json)."""
+    """Benchmark leaderboard that chose the served forecaster (artifacts/model_selection.json)."""
     sel = (_json(anomaly_results.SELECTION_FILE) or {}).get("forecast")
     if not sel:
         return None
@@ -439,7 +507,11 @@ def _horizon_diagnostics(bt: pd.DataFrame, margin: float) -> list[dict]:
 
 def _latest_per_date(rows: pd.DataFrame) -> pd.DataFrame:
     """Test-fold forecasts, one per date: the most recent origin (shortest horizon) wins."""
-    return rows.sort_values(["date", "origin"]).drop_duplicates("date", keep="last").sort_values("date")
+    return (
+        rows.sort_values(["date", "origin"])
+        .drop_duplicates("date", keep="last")
+        .sort_values("date")
+    )
 
 
 def _member_cols(df: pd.DataFrame) -> list[str]:
@@ -523,7 +595,7 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
             t = bt_all[bt_all.fold == "test"]
             num = ["p10", "p50", "p90", "actual", "naive", *_member_cols(t)]
             net = t.groupby(["origin", "date"])[num].sum().reset_index()
-            # a sum of quantiles overstates the band of a sum: shrink to the root-sum-of-squares spread
+            # a sum of quantiles overstates the band of a sum: use the root-sum-of-squares spread
             spread = (
                 t.assign(lo=(t.p50 - t.p10 + margin) ** 2, hi=(t.p90 - t.p50 + margin) ** 2)
                 .groupby(["origin", "date"])[["lo", "hi"]]
@@ -535,7 +607,7 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
             net = net.assign(p10=(net.p50 - net.lo).clip(lower=0), p90=net.p50 + net.hi)
             net["h"] = (pd.to_datetime(net.date) - pd.to_datetime(net.origin)).dt.days
             bt = _latest_per_date(net.drop(columns=["lo", "hi"]))
-    # same weekday one week earlier, so each forecast day can be read as "more / less than last week"
+    # same weekday one week earlier: each forecast day reads as "more / less than last week"
     seen = {h["date"]: h["actual"] for h in history}
     for p in points:
         prev = (pd.Timestamp(p["date"]) - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
@@ -550,7 +622,9 @@ def forecast(target: str = "n_tx", merchant_id: str | None = None) -> dict:
             "p50": _num(r["p50"], 2),
             "p90": _num(r["p90"], 2),
             "naive": _num(r.get("naive"), 2),
-            "members": {c[3:]: _num(r[c], 2) for c in _member_cols(bt) if c != "m__lightgbm_quantile"},
+            "members": {
+                c[3:]: _num(r[c], 2) for c in _member_cols(bt) if c != "m__lightgbm_quantile"
+            },
         }
         for r in (bt.to_dict("records") if len(bt) else [])
     ]

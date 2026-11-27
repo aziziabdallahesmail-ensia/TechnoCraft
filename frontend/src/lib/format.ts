@@ -108,3 +108,10 @@ export const QUALITY_FLAG_LABEL: Record<string, string> = {
 export function qualityFlagLabel(flag: string) {
   return QUALITY_FLAG_LABEL[flag] ?? humanize(flag)
 }
+
+/** Money for people: "534K DZD", "3.97M DZD", "870 DZD" (no decimals). */
+export function fmtMoney(value: number | string | null | undefined) {
+  const n = toNumber(value)
+  if (n === null) return "—"
+  return Math.abs(n) >= 10_000 ? `${compactAmount.format(n)} DZD` : `${integer.format(Math.round(n))} DZD`
+}

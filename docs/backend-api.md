@@ -168,6 +168,12 @@ is undefined. `previous_period` makes the comparison dates explicit.
 | `GET /triage` | Incidents (network or merchant) ranked by `priority = 100 × (0.35 impact + 0.25 urgency + 0.20 confidence + 0.10 breadth + 0.10 actionability)`; `as_of=YYYY-MM-DD` replays the queue with data up to that day |
 | `GET /network/incidents` | Network incidents (channel, hour window, rejection rates, member merchants) and merchants flagged per day |
 | `GET /forecast` | `target=n_tx|amt_acc`, optional `merchant_id`: 4-week history, 7-day P10/P50/P90, TreeSHAP drivers, backtest, metrics, look-ahead alerts. HTTP 503 `insight_unavailable` until a full engine run has written `artifacts/insights/forecast_*.json` |
+| `GET /ops/overview` | `start_date`, `end_date`, `merchant_category` (default: evaluation period). Situation, KPIs vs previous equal-length period, network activity vs expected, merchants × days anomaly map, anomalies by type, rejection rate by channel, top-5 triage priorities. Engine results only |
+| `GET /ops/root-cause` | `start_date`, `end_date`, optional `day`: rejection rate channel × day, activity vs usual category × day, channel × hour of the worst (or given) day, merchants flagged per day |
+| `GET /ops/merchants` | `start_date`, `end_date`, `merchant_category`: health directory (health, status, sparkline, unusual days, latest problem) |
+| `GET /ops/merchants/{id}` | `start_date`, `end_date`: KPIs, daily activity vs expected band, episodes (headline, owner, impact), hour × day payment counts. 404 for an unknown merchant |
+| `GET /ops/merchants/{id}/hours/{day}` | Payments per hour of one merchant-day by outcome, with the merchant's typical day (last 28 normal days) |
+| `GET /ops/value-case` | Measured inputs of the value calculator: incidents observed, impact per incident, detection recall/precision of the engine and of a 3-sigma rule |
 | `GET /merchants/{id}/brief` | Last 28 days vs previous 28: KPIs, health, rating, episodes with grounded summaries, outlook, follow-up |
 
 All insight endpoints read the stored engine run in `backend/artifacts/` only and never query the database. With live detection (`DETECTION_RESULTS_SOURCE=database`) anomaly ids come from the database; the frontend then passes `merchant_id`, `start` and `end` to `/anomalies/{id}/xai`, which matches the stored run's days by merchant and date.

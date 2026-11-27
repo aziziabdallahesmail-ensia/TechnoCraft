@@ -5,7 +5,7 @@ import {
   ArrowLeftRightIcon,
   CpuIcon,
   LightbulbIcon,
-  ListChecksIcon,
+  ChevronDownIcon,
   StoreIcon,
 } from "lucide-react"
 import { Link, useParams } from "react-router"
@@ -17,7 +17,7 @@ import {
   CriticalityBadge,
   ScoreMeter,
 } from "@/components/badges"
-import { TrendChart, type TrendMetric } from "@/components/charts"
+import { ExpectedChart, ExpectedLegend, HourByHourChart, HourLegend } from "@/components/ops-charts"
 import { ErrorState } from "@/components/states"
 import {
   Breadcrumb,
@@ -27,6 +27,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { RootCausePanel } from "@/components/root-cause"
 import { EngineExplainability } from "@/components/xai"
 import { Button } from "@/components/ui/button"
 import {
@@ -48,71 +49,34 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import { useApi } from "@/lib/auth"
 import { useFilterLink, useScreenLink } from "@/lib/filters"
-import { fmtAmount, fmtChange, fmtDate, humanize, toNumber } from "@/lib/format"
+import { fmtDate } from "@/lib/format"
 
 /** Which trend measure best illustrates an indicator name returned by the explainer. */
-function metricFor(indicator: string): TrendMetric {
-  const name = indicator.toLowerCase()
-  if (name.includes("declin") || name.includes("reject")) return "declined_rate"
-  if (name.includes("average")) return "average_amount"
-  if (name.includes("amount") || name.includes("value")) return "total_amount"
-  return "transaction_count"
-}
 
-function ObservedVsReference({
-  observed,
-  reference,
-  indicator,
-}: {
-  observed: string
-  reference: string
-  indicator: string
-}) {
-  const o = toNumber(observed) ?? 0
-  const r = toNumber(reference) ?? 0
-  const max = Math.max(Math.abs(o), Math.abs(r), 1e-9)
-  const change = r !== 0 ? ((o - r) / Math.abs(r)) * 100 : null
-  const rows = [
-    {
-      label: "Observed",
-      value: o,
-      text: fmtAmount(observed),
-      color: "var(--status-critical)",
-    },
-    {
-      label: "Usual level",
-      value: r,
-      text: fmtAmount(reference),
-      color: "var(--chart-1)",
-    },
-  ]
+/** First sentence prominently; the rest of the engine's explanation on demand. */
+function WhatHappened({ text }: { text: string }) {
+  const [more, setMore] = useState(false)
+  const cut = text.search(/\.\s/)
+  const head = cut > 0 ? text.slice(0, cut + 1) : text
+  const rest = cut > 0 ? text.slice(cut + 2) : ""
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{humanize(indicator)}</p>
-      {rows.map((row) => (
-        <div
-          key={row.label}
-          className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3"
-        >
-          <span className="text-sm">{row.label}</span>
-          <div className="h-3 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${(Math.abs(row.value) / max) * 100}%`,
-                background: row.color,
-              }}
-            />
-          </div>
-          <span className="font-mono text-sm tabular-nums">{row.text}</span>
-        </div>
-      ))}
-      <p className="text-sm">
-        Difference:{" "}
-        <span className="font-mono font-semibold">{fmtChange(change)}</span>{" "}
-        compared with the merchant's historical reference.
-      </p>
-    </div>
+    <Card>
+      <CardContent className="flex flex-col gap-2">
+        <span className="flex items-center gap-2 text-[0.7rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+          <LightbulbIcon className="size-3.5" />
+          What happened
+        </span>
+        <p className="text-lg leading-snug font-semibold tracking-tight">{head}</p>
+        {rest && (
+          <>
+            {more && <p className="text-sm leading-relaxed text-muted-foreground">{rest}</p>}
+            <button type="button" className="self-start text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={() => setMore((v) => !v)}>
+              {more ? "Less" : "Full explanation"}
+            </button>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -152,7 +116,20 @@ export function AnomalyDetailPage() {
     retry: false,
     refetchInterval: false,
   })
+  const rootCause = useQuery({
+    queryKey: ["anomaly-root-cause", anomalyId],
+    queryFn: ({ signal }) =>
+      api.anomalyRootCause(
+        anomalyId,
+        anomaly.data ? { merchant_id: anomaly.data.merchant_id, start: anomaly.data.period.start_date, end: anomaly.data.period.end_date } : null,
+        signal
+      ),
+    enabled: anomaly.isSuccess,
+    retry: false,
+    refetchInterval: false,
+  })
   const [xaiDay, setXaiDay] = useState<string | null>(null)
+  const [technical, setTechnical] = useState(false)
   const a = anomaly.data
   const e = explanation.data
   // Context window: two weeks either side of the anomalous period.
@@ -170,10 +147,18 @@ export function AnomalyDetailPage() {
           ),
         }
       : null
-  const trend = useQuery({
-    queryKey: ["trends", window, "daily"],
-    queryFn: ({ signal }) => api.trends(window!, "daily", signal),
+  const ops = useQuery({
+    queryKey: ["ops-merchant", window],
+    queryFn: ({ signal }) => api.merchantOps(window!.merchant_id, window!, signal),
     enabled: Boolean(window),
+    refetchInterval: false,
+  })
+  const hourDay = xaiDay ?? xai.data?.peak_date ?? a?.period.start_date ?? null
+  const hours = useQuery({
+    queryKey: ["day-hours", a?.merchant_id, hourDay],
+    queryFn: ({ signal }) => api.dayHours(a!.merchant_id, hourDay!, signal),
+    enabled: Boolean(a && hourDay),
+    refetchInterval: false,
   })
 
   const crumbs = (
@@ -313,97 +298,64 @@ export function AnomalyDetailPage() {
       ) : (
         e && (
           <>
-            <Card
-              className="border-l-4"
-              style={{ borderLeftColor: "var(--status-serious)" }}
-            >
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <LightbulbIcon className="size-4" />
-                  What happened
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-base leading-relaxed">{e.explanation}</p>
-              </CardContent>
-            </Card>
-            <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <WhatHappened text={e.explanation} />
+            {rootCause.data ? (
+              <RootCausePanel data={rootCause.data} />
+            ) : rootCause.isPending ? (
+              <Skeleton className="h-72 w-full" />
+            ) : null}
+            <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle>Observed vs usual level</CardTitle>
-                  <CardDescription>
-                    Reference computed from this merchant's own history
-                  </CardDescription>
+                  <CardTitle>Merchant activity around the event</CardTitle>
+                  <CardDescription>Two weeks before to one week after: actual transactions vs what this merchant normally does. Red dots are flagged days.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <ObservedVsReference
-                    observed={e.observed_value}
-                    reference={e.reference_value}
-                    indicator={e.affected_indicator}
-                  />
+                <CardContent className="flex flex-col gap-3">
+                  <ExpectedLegend />
+                  {ops.isPending ? (
+                    <Skeleton className="h-60 w-full" />
+                  ) : ops.isError ? (
+                    <ErrorState compact error={ops.error} onRetry={() => ops.refetch()} />
+                  ) : (
+                    ops.data && (
+                      <ExpectedChart
+                        className="h-60 w-full"
+                        points={ops.data.daily.map((p) => ({ date: p.date, actual: p.actual, expected: p.expected, low: p.low, high: p.high, flagged: Boolean(p.flagged), holiday: p.holiday, note: p.signal }))}
+                        onPointClick={(p) => setXaiDay(p.date)}
+                      />
+                    )
+                  )}
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <ListChecksIcon className="size-4" />
-                    Main contributing factors
-                  </CardTitle>
-                  <CardDescription>Ordered by contribution</CardDescription>
+                  <CardTitle>Hour by hour{hourDay ? ` · ${format(parseISO(hourDay), "EEE d MMM")}` : ""}</CardTitle>
+                  <CardDescription>That day's payments per hour by outcome, against the merchant's typical day. Click a day on the left chart to change it.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  {e.contributing_factors.length ? (
-                    <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm">
-                      {e.contributing_factors.map((factor) => (
-                        <li key={factor}>{factor}</li>
-                      ))}
-                    </ol>
+                <CardContent className="flex flex-col gap-3">
+                  <HourLegend />
+                  {hours.isPending ? (
+                    <Skeleton className="h-60 w-full" />
+                  ) : hours.isError ? (
+                    <ErrorState compact error={hours.error} onRetry={() => hours.refetch()} />
                   ) : (
-                    <p className="text-sm text-muted-foreground">
-                      No single dominant factor.
-                    </p>
+                    hours.data && <HourByHourChart hours={hours.data.hours} />
                   )}
                 </CardContent>
               </Card>
             </section>
-            <Card>
-              <CardHeader>
-                <CardTitle>Merchant activity around the event</CardTitle>
-                <CardDescription>
-                  Two weeks before to one week after; anomalous days are marked
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {trend.isPending ? (
-                  <Skeleton className="h-64 w-full" />
-                ) : trend.isError ? (
-                  <ErrorState
-                    compact
-                    error={trend.error}
-                    onRetry={() => trend.refetch()}
-                  />
-                ) : (
-                  trend.data && (
-                    <TrendChart
-                      items={trend.data.items}
-                      metric={metricFor(e.affected_indicator)}
-                      granularity="daily"
-                      highlight={{
-                        start: a!.period.start_date ?? "",
-                        end: a!.period.end_date ?? a!.period.start_date ?? "",
-                      }}
-                    />
-                  )
-                )}
-              </CardContent>
-            </Card>
-            {xai.isPending ? (
-              <Skeleton className="h-64 w-full" />
-            ) : xai.isError ? (
-              <ErrorState compact error={xai.error} onRetry={() => xai.refetch()} />
-            ) : (
-              xai.data && <EngineExplainability data={xai.data} day={xaiDay ?? xai.data.peak_date} onDayChange={setXaiDay} />
-            )}
+            <Button variant="ghost" size="sm" className="self-start" onClick={() => setTechnical((v) => !v)} aria-expanded={technical}>
+              <ChevronDownIcon data-icon="inline-start" className={technical ? "rotate-180 transition-transform" : "transition-transform"} />
+              {technical ? "Hide" : "Show"} technical details (engine scoring, normal ranges, decision rules)
+            </Button>
+            {technical &&
+              (xai.isPending ? (
+                <Skeleton className="h-64 w-full" />
+              ) : xai.isError ? (
+                <ErrorState compact error={xai.error} onRetry={() => xai.refetch()} />
+              ) : (
+                xai.data && <EngineExplainability data={xai.data} day={xaiDay ?? xai.data.peak_date} onDayChange={setXaiDay} />
+              ))}
           </>
         )
       )}

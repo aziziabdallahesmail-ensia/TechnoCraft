@@ -28,7 +28,7 @@ class Settings:
     profiling_interval_seconds: int = 300
     detection_interval_seconds: int = 60
     detection_grace_seconds: int = 300
-    detection_results_source: str = "database"
+    detection_results_source: str = "artifacts"
     assistant_enabled: bool = False
     assistant_database_url: str = ""
     google_api_key: str = ""
@@ -61,7 +61,7 @@ class Settings:
             raise UserError("Detection intervals must be integers") from exc
         if not 10 <= detection_interval <= 3600 or not 0 <= detection_grace <= 3600:
             raise UserError("Invalid detection interval or midnight grace")
-        results_source = os.environ.get("DETECTION_RESULTS_SOURCE", "database")
+        results_source = os.environ.get("DETECTION_RESULTS_SOURCE", "artifacts")
         if results_source not in ("database", "artifacts"):
             raise UserError("DETECTION_RESULTS_SOURCE must be database or artifacts")
         return cls(

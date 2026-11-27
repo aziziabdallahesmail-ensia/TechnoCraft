@@ -144,8 +144,25 @@ def _load(artifacts: str, outputs: str, _mtime: int) -> EngineResults:
     return EngineResults(days, episodes, incidents, selection, submission)
 
 
+def _episode_story(row) -> dict:
+    """Estimated impact (sum over the episode's days), owner team and headline of the peak day."""
+    from . import insights  # lazy: insights imports this module
+
+    facts = insights.facts()
+    merchant = row["merchant_id"]
+    span = pd.date_range(row["start"], row["end"]).strftime("%Y-%m-%d")
+    impact = sum(float(facts.get((merchant, d), {}).get("impact_dzd") or 0) for d in span)
+    peak = facts.get((merchant, row.get("peak_date")), {})
+    return {
+        "impact_dzd": round(impact, 0),
+        "owner": peak.get("owner") or ml_config.SIGNALS.get(row["signal"], (None, None, None))[2],
+        "headline": (peak.get("text_en") or {}).get("headline"),
+    }
+
+
 def to_anomaly(row) -> dict:
     return {
+        **_episode_story(row),
         "id": row["episode_id"],
         "merchant_id": row["merchant_id"],
         "period": {

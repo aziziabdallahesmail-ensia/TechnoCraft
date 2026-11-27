@@ -181,7 +181,7 @@ export function EngineExplainability({ data, day, onDayChange }: { data: Anomaly
         <p className="text-sm text-muted-foreground">No engine explanation is stored for this day.</p>
       ) : (
         <>
-          <Card className="border-l-4" style={{ borderLeftColor: "var(--chart-1)" }}>
+          <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-base">{x.why}</p>
               <span className="font-mono text-sm text-muted-foreground tabular-nums">

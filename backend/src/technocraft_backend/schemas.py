@@ -215,6 +215,9 @@ class Anomaly(Schema):
     source_split: Literal["train", "test", "live"] | None = None
     run_id: str | None = None
     cutoff: date | None = None
+    impact_dzd: float | None = None
+    owner: str | None = None
+    headline: str | None = None
 
 
 class AnomalyExplanation(Schema):

@@ -89,7 +89,10 @@ export function DateRangeFilter({ context }: { context?: Context }) {
     setOpen(false)
   }
 
-  const presets: { label: string; days?: number; full?: boolean }[] = [
+  // engine screens (stored AI-engine results) also know the evaluation period
+  const testPeriod = (context as (Context & { test_period?: { start_date: string; end_date: string } }) | undefined)?.test_period
+  const presets: { label: string; days?: number; full?: boolean; range?: { start_date: string; end_date: string } }[] = [
+    ...(testPeriod ? [{ label: "Test period", range: testPeriod }] : []),
     { label: "Last 7 days", days: 7 },
     { label: "Last 14 days", days: 14 },
     { label: "Last 30 days", days: 30 },
@@ -97,6 +100,7 @@ export function DateRangeFilter({ context }: { context?: Context }) {
     { label: "Whole dataset", full: true },
   ]
   const applyPreset = (preset: (typeof presets)[number]) => {
+    if (preset.range) return apply(parseISO(preset.range.start_date), parseISO(preset.range.end_date))
     if (!coverageEnd) return
     const last = parseISO(coverageEnd)
     let first = preset.full && coverageStart ? parseISO(coverageStart) : addDays(last, -((preset.days ?? 30) - 1))

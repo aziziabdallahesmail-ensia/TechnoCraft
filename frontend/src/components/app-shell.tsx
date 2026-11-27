@@ -2,6 +2,7 @@ import {
   ActivityIcon,
   ArrowLeftRightIcon,
   CalendarIcon,
+  CoinsIcon,
   CpuIcon,
   LayoutDashboardIcon,
   ListChecksIcon,
@@ -51,6 +52,7 @@ const NAV = [
   { to: "/merchants", label: "Merchants", icon: StoreIcon },
   { to: "/profiling", label: "Merchant profiling", icon: UsersRoundIcon },
   { to: "/transactions", label: "Transactions", icon: ArrowLeftRightIcon },
+  { to: "/value-case", label: "Value case", icon: CoinsIcon },
 ]
 
 const SYSTEM_NAV = [
@@ -71,7 +73,7 @@ function NavItems({ items }: { items: typeof NAV }) {
         const active = item.end ? pathname === item.to : pathname.startsWith(item.to)
         return (
           <SidebarMenuItem key={item.to}>
-            <SidebarMenuButton isActive={active} tooltip={item.label} className={`${RAIL_BUTTON} h-11 text-[0.95rem] font-medium data-active:bg-sidebar-accent data-active:font-semibold data-active:shadow-[inset_3px_0_0_var(--primary)]`} render={<NavLink to={link(item.to)} end={item.end} />}>
+            <SidebarMenuButton isActive={active} tooltip={item.label} className={`${RAIL_BUTTON} h-11 text-[0.95rem] font-medium data-active:bg-sidebar-accent data-active:font-semibold`} render={<NavLink to={link(item.to)} end={item.end} />}>
               <item.icon />
               <span>{item.label}</span>
             </SidebarMenuButton>

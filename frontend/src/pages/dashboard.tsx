@@ -1,240 +1,111 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
-import { ArrowRightIcon, ChevronRightIcon, ShieldAlertIcon, StoreIcon } from "lucide-react"
+import { ActivityIcon, BanknoteIcon, ChevronRightIcon, PercentIcon, StoreIcon } from "lucide-react"
 import * as React from "react"
 import { Link, useNavigate } from "react-router"
 
-import { AnomalyAttention } from "@/components/anomaly-attention"
 import { PageHeader } from "@/components/app-shell"
-import { BreakdownBars, StatusShare, TREND_METRICS, TrendChart, type TrendMetric } from "@/components/charts"
 import { FilterBar } from "@/components/filter-bar"
-import { Delta } from "@/components/kpi"
-import { CountUp, GlowCard, Meter, MiniBars, StatTile } from "@/components/motion"
-import { EmptyState, ErrorState, QueryView, StaleBanner } from "@/components/states"
+import { Heatmap, HeatLegend, TipRow, type HeatScale } from "@/components/heatmap"
+import { KpiCard } from "@/components/kpi"
+import { GlowCard } from "@/components/motion"
+import { ExpectedChart, ExpectedLegend } from "@/components/ops-charts"
+import { ErrorState, StaleBanner } from "@/components/states"
 import { Button } from "@/components/ui/button"
-import { CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useApi } from "@/lib/auth"
-import { useFilterLink, useFilters, useUrlState } from "@/lib/filters"
-import { displayKey, fmtAmount, fmtBigAmount, fmtDate, fmtInt, fmtPercent, toNumber } from "@/lib/format"
-import type { Dimension, Granularity, Summary, TrendPoint } from "@/lib/types"
+import { useFilterLink, useFilters } from "@/lib/filters"
+import { fmtBigAmount, fmtInt, fmtMoney, fmtPercent } from "@/lib/format"
+import type { OverviewData } from "@/lib/ops-types"
+import { cn } from "cn"
 
 /* ------------------------------------------------------------------ */
-/* Shared trend card (also used on the merchant page)                  */
+/* Overview (AI engine results)                                        */
 /* ------------------------------------------------------------------ */
 
-export function TrendCard({
-  title = "Activity over time",
-  merchantId,
-  highlight,
-  index = 0,
-  className,
-}: {
-  title?: string
-  merchantId?: string
-  highlight?: { start: string; end: string }
-  index?: number
-  className?: string
-}) {
-  const api = useApi()
-  const { filters } = useFilters()
-  const scoped = merchantId ? { ...filters, merchant_id: merchantId } : filters
-  const [metric, setMetric] = useUrlState<TrendMetric>("metric", "transaction_count")
-  const [granularity, setGranularity] = useUrlState<Granularity>("granularity", "daily")
-  const trends = useQuery({
-    queryKey: ["trends", scoped, granularity],
-    queryFn: ({ signal }) => api.trends(scoped, granularity, signal),
-    placeholderData: keepPreviousData,
-  })
-  const ctx = trends.data?.context.filters
-  const days = ctx?.start_date && ctx?.end_date ? (parseISO(ctx.end_date).getTime() - parseISO(ctx.start_date).getTime()) / 86_400_000 + 1 : 0
-  const hourlyAllowed = days > 0 && days <= 31
+const LEVEL = {
+  calm: { color: "var(--status-good)", title: "All quiet" },
+  watch: { color: "var(--status-warning)", title: "Some merchants need a look" },
+  incident: { color: "var(--status-critical)", title: "Action needed" },
+} as const
 
+const STATUS_COLOR: Record<string, string> = {
+  Ongoing: "var(--status-critical)",
+  Recovering: "var(--status-warning)",
+  Resolved: "var(--status-good)",
+}
+
+function SituationBanner({ data }: { data: OverviewData }) {
+  const link = useFilterLink()
+  const level = LEVEL[data.situation.level]
+  const detail = data.situation.details[0]
   return (
-    <GlowCard index={index} className={className}>
+    <GlowCard index={0}>
+      <CardContent className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="inline-flex items-center gap-2 text-sm font-semibold">
+            <span className="size-2.5 rounded-full" style={{ background: level.color }} aria-hidden />
+            {level.title}
+          </span>
+          <p className="text-lg font-semibold tracking-tight">{data.situation.headline}</p>
+          {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+        </div>
+        <Button size="sm" variant="outline" nativeButton={false} render={<Link to={link("/triage")} />} className="shrink-0">
+          Triage queue
+          <ChevronRightIcon data-icon="inline-end" />
+        </Button>
+      </CardContent>
+    </GlowCard>
+  )
+}
+
+function Kpis({ data }: { data: OverviewData }) {
+  const { current: c, previous: p, change } = data.kpis
+  const prev = `previous ${fmtInt(data.map.days.length)} days`
+  const pct = (v: number | null | undefined) => (v === null || v === undefined ? null : v * 100)
+  return (
+    <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Key indicators">
+      <KpiCard index={1} icon={ActivityIcon} label="Transactions" value={c.transactions} format={fmtInt} change={pct(change.transactions)} previous={`${prev}: ${fmtInt(p.transactions)}`} />
+      <KpiCard index={2} icon={BanknoteIcon} label="Accepted value" value={c.accepted_value} format={(v) => `${fmtBigAmount(v)} DZD`} change={pct(change.accepted_value)} goodDirection="up" previous={`${prev}: ${fmtBigAmount(p.accepted_value)} DZD`} />
+      <KpiCard index={3} icon={PercentIcon} label="Rejection rate" value={c.rejection_rate} format={(v) => fmtPercent(v)} change={pct(change.rejection_rate)} goodDirection="down" previous={`${prev}: ${fmtPercent(p.rejection_rate)}`} hint="Share of payments rejected by the network or the bank." />
+      <KpiCard index={4} icon={StoreIcon} label="Merchants with problems" value={c.merchants_affected} format={fmtInt} change={pct(change.merchants_affected)} goodDirection="down" previous={`${prev}: ${fmtInt(p.merchants_affected)}`} hint="Merchants with at least one day flagged as unusual by the AI engine." />
+    </section>
+  )
+}
+
+function NeedsAttention({ data }: { data: OverviewData }) {
+  const link = useFilterLink()
+  const open = data.priorities.filter((p) => p.status !== "Resolved").slice(0, 3)
+  return (
+    <GlowCard index={5} className="xl:col-span-5">
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          {TREND_METRICS[metric].label} per {granularity === "hourly" ? "hour" : "day"} · Algiers time
-        </CardDescription>
+        <CardTitle>Needs attention</CardTitle>
+        <CardDescription>The most important open incidents</CardDescription>
         <CardAction>
-          <ToggleGroup variant="outline" size="sm" spacing={0} value={[granularity]} onValueChange={(v) => v[0] && setGranularity(v[0] as Granularity)} aria-label="Granularity">
-            <ToggleGroupItem value="daily">Daily</ToggleGroupItem>
-            <ToggleGroupItem value="hourly" disabled={!hourlyAllowed} title={hourlyAllowed ? undefined : "Hourly view needs a period of 31 days or less"}>
-              Hourly
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <Button variant="ghost" size="sm" nativeButton={false} render={<Link to={link("/triage")} />}>
+            All
+            <ChevronRightIcon data-icon="inline-end" />
+          </Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <ToggleGroup variant="outline" size="sm" spacing={0} value={[metric]} onValueChange={(v) => v[0] && setMetric(v[0] as TrendMetric)} aria-label="Indicator" className="flex-wrap">
-          {(Object.keys(TREND_METRICS) as TrendMetric[]).map((key) => (
-            <ToggleGroupItem key={key} value={key}>
-              {TREND_METRICS[key].label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <StaleBanner query={trends} />
-        <QueryView
-          query={trends}
-          loading={<Skeleton className="h-72 w-full rounded-xl" />}
-          isEmpty={(data) => data.items.every((p) => p.transaction_count === 0)}
-          empty={<EmptyState compact title="No activity in this period" description="Try a wider period or remove some filters." />}
-        >
-          {(data) => (
-            <TrendChart
-              key={`${metric}-${granularity}`}
-              items={data.items}
-              metric={metric}
-              granularity={granularity === "hourly" && !hourlyAllowed ? "daily" : data.granularity}
-              highlight={highlight}
-              className="h-72 w-full"
-            />
-          )}
-        </QueryView>
-      </CardContent>
-    </GlowCard>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Hero cards                                                          */
-/* ------------------------------------------------------------------ */
-
-function ActivityCard({ summary, daily, previous }: { summary: Summary; daily?: TrendPoint[]; previous?: string }) {
-  const link = useFilterLink()
-  const recent = (daily ?? []).slice(-14)
-  const busiest = recent.reduce<TrendPoint | null>((best, p) => (!best || p.transaction_count > best.transaction_count ? p : best), null)
-  return (
-    <GlowCard index={0} className="xl:col-span-5">
-      <CardHeader>
-        <CardTitle>Transaction activity</CardTitle>
-        <CardDescription>
-          Daily transactions · {recent.length ? `${format(parseISO(recent[0].timestamp), "d MMM")} – ${format(parseISO(recent[recent.length - 1].timestamp), "d MMM")}` : "last 14 days"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <span className="text-[2.6rem] leading-none font-bold tracking-tight">
-            <CountUp value={summary.current.transaction_count} format={fmtInt} />
-          </span>
-          <Delta change={summary.change_percent.transaction_count} goodDirection="up" previous={previous} className="mb-1" />
-        </div>
-        {recent.length ? (
-          <MiniBars
-            values={recent.map((p) => p.transaction_count)}
-            labels={recent.map((p) => format(parseISO(p.timestamp), "d"))}
-            format={(v) => `${fmtInt(v)} tx`}
-            height={170}
-          />
+      <CardContent>
+        {open.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Nothing open: no incident needs action right now.</p>
         ) : (
-          <Skeleton className="h-36 w-full rounded-xl" />
-        )}
-        <div className="grid grid-cols-2 gap-3">
-          <StatTile
-            label="Busiest day"
-            value={busiest ? format(parseISO(busiest.timestamp), "EEE d MMM") : "—"}
-            sub={busiest ? `${fmtInt(busiest.transaction_count)} transactions` : undefined}
-          />
-          <StatTile label="Active merchants" value={fmtInt(summary.current.active_merchants)} sub="with at least 1 transaction" />
-        </div>
-      </CardContent>
-      <CardFooter className="mt-auto border-t-0 bg-transparent pb-5">
-        <Button className="h-10 w-full text-sm font-semibold" nativeButton={false} render={<Link to={link("/transactions")} />}>
-          Explore transactions
-          <ArrowRightIcon data-icon="inline-end" />
-        </Button>
-      </CardFooter>
-    </GlowCard>
-  )
-}
-
-function ValueCard({ summary, previous }: { summary: Summary; previous?: string }) {
-  const accepted = summary.current.transaction_count ? summary.current.accepted_count / summary.current.transaction_count : 0
-  return (
-    <GlowCard index={1} className="xl:col-span-3">
-      <CardHeader>
-        <CardTitle>Value processed</CardTitle>
-        <CardDescription>Sum of transaction amounts</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <span className="text-[2.6rem] leading-none font-bold tracking-tight" title={fmtAmount(summary.current.total_amount)}>
-            <CountUp value={toNumber(summary.current.total_amount)} format={fmtBigAmount} />
-          </span>
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Delta change={summary.change_percent.total_amount} goodDirection="up" previous={previous} />
-            vs previous period
-          </span>
-        </div>
-        <div className="grid grid-cols-1 gap-3">
-          <StatTile label="Average amount" value={fmtAmount(summary.current.average_amount)} sub={<Delta change={summary.change_percent.average_amount} previous={previous} />} />
-          <StatTile label="Previous period" value={fmtBigAmount(summary.previous.total_amount)} sub={previous ?? "—"} />
-        </div>
-        <div className="mt-auto flex flex-col gap-2 rounded-xl bg-tile p-3.5">
-          <div className="flex items-baseline justify-between text-sm">
-            <span className="text-[0.7rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">Accepted</span>
-            <span className="font-bold">{fmtPercent(accepted)}</span>
-          </div>
-          <Meter value={accepted} color="var(--chart-1)" />
-          <span className="text-xs text-muted-foreground">
-            {fmtInt(summary.current.accepted_count)} of {fmtInt(summary.current.transaction_count)} transactions
-          </span>
-        </div>
-      </CardContent>
-    </GlowCard>
-  )
-}
-
-function RejectionCard({ summary, previous }: { summary: Summary; previous?: string }) {
-  const api = useApi()
-  const { filters, setFilters } = useFilters()
-  const channels = useQuery({
-    queryKey: ["breakdown", filters, "payment_channel"],
-    queryFn: ({ signal }) => api.breakdown(filters, "payment_channel", {}, signal),
-    placeholderData: keepPreviousData,
-  })
-  const rows = [...(channels.data?.items ?? [])].filter((c) => c.transaction_count > 0).sort((a, b) => (b.declined_rate ?? 0) - (a.declined_rate ?? 0))
-  const max = Math.max(...rows.map((r) => r.declined_rate ?? 0), 0.0001)
-  const rate = summary.current.declined_rate
-  return (
-    <GlowCard index={2} className="xl:col-span-4">
-      <CardHeader>
-        <CardTitle>Rejection watch</CardTitle>
-        <CardDescription>Share of transactions declined, by payment channel</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <span className="text-[2.6rem] leading-none font-bold tracking-tight">
-            <CountUp value={rate} format={(v) => fmtPercent(v)} />
-          </span>
-          <Delta change={summary.change_percent.declined_rate} goodDirection="down" previous={previous} className="mb-1" />
-          <span className="mb-1 text-xs text-muted-foreground">{fmtInt(summary.current.declined_count)} declined</span>
-        </div>
-        {channels.isPending ? (
-          <Skeleton className="h-40 w-full rounded-xl" />
-        ) : channels.isError && !channels.data ? (
-          <ErrorState compact error={channels.error} onRetry={() => channels.refetch()} />
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {rows.slice(0, 5).map((row, index) => (
-              <li key={row.key}>
-                <button
-                  type="button"
-                  onClick={() => setFilters({ payment_channel: row.key })}
-                  className="flex w-full flex-col gap-2 rounded-xl bg-tile p-3 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  title={`Filter the platform to ${displayKey(row.key)}`}
-                >
-                  <span className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="truncate font-medium">{displayKey(row.key)}</span>
-                    <span className="shrink-0 font-bold">{fmtPercent(row.declined_rate)}</span>
+          <ul className="flex flex-col divide-y">
+            {open.map((p) => (
+              <li key={p.incident_id}>
+                <Link to={p.anomaly_ids[0] ? link(`/anomalies/${encodeURIComponent(p.anomaly_ids[0])}`) : link("/triage")} className="group flex items-center gap-3 py-3">
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[p.status] ?? "var(--muted-foreground)" }} aria-label={p.status} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm font-semibold group-hover:underline">{p.title}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {p.status} · {p.owner}
+                    </span>
                   </span>
-                  <Meter value={(row.declined_rate ?? 0) / max} color="var(--primary)" index={index} />
-                  <span className="text-xs text-muted-foreground">
-                    {fmtInt(row.declined_count)} of {fmtInt(row.transaction_count)} declined
-                  </span>
-                </button>
+                  <span className="shrink-0 font-mono text-sm tabular-nums">{fmtMoney(p.impact_dzd)}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -244,198 +115,124 @@ function RejectionCard({ summary, previous }: { summary: Summary; previous?: str
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Lower row                                                           */
-/* ------------------------------------------------------------------ */
-
-function BreakdownCard({ index }: { index: number }) {
-  const api = useApi()
-  const { filters, setFilters } = useFilters()
-  const [dimension, setDimension] = React.useState<Extract<Dimension, "payment_channel" | "merchant_category">>("merchant_category")
-  const [metric, setMetric] = React.useState<TrendMetric>("transaction_count")
-  const query = useQuery({
-    queryKey: ["breakdown", filters, dimension],
-    queryFn: ({ signal }) => api.breakdown(filters, dimension, {}, signal),
-    placeholderData: keepPreviousData,
-  })
+function NetworkExpected({ data }: { data: OverviewData }) {
   return (
-    <GlowCard index={index} className="xl:col-span-6">
+    <GlowCard index={6} className="xl:col-span-7">
       <CardHeader>
-        <CardTitle>Where activity comes from</CardTitle>
-        <CardDescription>Click a bar to filter the whole platform</CardDescription>
-        <CardAction>
-          <ToggleGroup variant="outline" size="sm" spacing={0} value={[dimension]} onValueChange={(v) => v[0] && setDimension(v[0] as typeof dimension)} aria-label="Group by">
-            <ToggleGroupItem value="merchant_category">Category</ToggleGroupItem>
-            <ToggleGroupItem value="payment_channel">Channel</ToggleGroupItem>
-          </ToggleGroup>
-        </CardAction>
+        <CardTitle>Network activity vs expected</CardTitle>
+        <CardDescription>Transactions per day, all merchants</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <ToggleGroup variant="outline" size="sm" spacing={0} value={[metric]} onValueChange={(v) => v[0] && setMetric(v[0] as TrendMetric)} aria-label="Measure">
-          <ToggleGroupItem value="transaction_count">Count</ToggleGroupItem>
-          <ToggleGroupItem value="total_amount">Value</ToggleGroupItem>
-          <ToggleGroupItem value="declined_rate">Rejection rate</ToggleGroupItem>
-        </ToggleGroup>
-        <QueryView query={query} loading={<Skeleton className="h-60 w-full rounded-xl" />} isEmpty={(d) => !d.items.length} empty={<EmptyState compact title="No activity" />}>
-          {(data) => <BreakdownBars key={`${dimension}-${metric}`} items={data.items} metric={metric} onSelect={(key) => setFilters({ [dimension]: key })} />}
-        </QueryView>
+      <CardContent className="flex flex-col gap-3">
+        <ExpectedLegend flaggedLabel="3+ merchants flagged" />
+        <ExpectedChart
+          className="h-64 w-full"
+          flaggedLabel="Merchants flagged"
+          points={data.daily.map((d) => ({ date: d.date, actual: d.actual, expected: d.expected, low: d.low, high: d.high, flagged: d.flagged_merchants >= 3, holiday: d.holiday, note: `${d.flagged_merchants}` }))}
+        />
       </CardContent>
     </GlowCard>
   )
 }
 
-function OutcomesCard({ index }: { index: number }) {
-  const api = useApi()
-  const { filters } = useFilters()
-  const query = useQuery({
-    queryKey: ["breakdown", filters, "transaction_status"],
-    queryFn: ({ signal }) => api.breakdown(filters, "transaction_status", {}, signal),
-    placeholderData: keepPreviousData,
-  })
-  return (
-    <GlowCard index={index} className="xl:col-span-4">
-      <CardHeader>
-        <CardTitle>Transaction outcomes</CardTitle>
-        <CardDescription>How payments ended</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <QueryView query={query} loading={<Skeleton className="h-40 w-full rounded-xl" />} isEmpty={(d) => !d.items.length} empty={<EmptyState compact title="No activity" />}>
-          {(data) => <StatusShare items={data.items} />}
-        </QueryView>
-      </CardContent>
-    </GlowCard>
-  )
-}
+const SCORE_SCALE: HeatScale = { kind: "sequential", max: 100 }
 
-function WatchlistCard({ index }: { index: number }) {
-  const api = useApi()
-  const { filters } = useFilters()
-  const link = useFilterLink()
+function AnomalyMap({ data }: { data: OverviewData }) {
   const navigate = useNavigate()
-  const query = useQuery({
-    queryKey: ["breakdown", filters, "merchant_id"],
-    queryFn: ({ signal }) => api.breakdown(filters, "merchant_id", { limit: 200 }, signal),
-    placeholderData: keepPreviousData,
-  })
-  const rows = [...(query.data?.items ?? [])]
-    .filter((m) => m.transaction_count >= 10)
-    .sort((a, b) => (b.declined_rate ?? 0) - (a.declined_rate ?? 0))
-    .slice(0, 6)
+  const link = useFilterLink()
+  const [all, setAll] = React.useState(false)
+  const { days, holidays } = data.map
+  const affected = data.map.rows.filter((r) => r.days.some((c) => c?.flagged))
+  const rows = all || affected.length === 0 ? data.map.rows : affected
+  const every = days.length > 45 ? 7 : days.length > 21 ? 3 : 1
   return (
-    <GlowCard index={index} className="xl:col-span-6">
+    <GlowCard index={7}>
       <CardHeader>
-        <CardTitle>Merchant watchlist</CardTitle>
-        <CardDescription>Highest rejection rates (merchants with ≥ 10 transactions)</CardDescription>
+        <CardTitle>Anomaly map</CardTitle>
+        <CardDescription>
+          One square per merchant and day; darker = more unusual, outlined = flagged. A column of squares points to a shared cause, a row to one merchant. Click a square to see why.
+        </CardDescription>
         <CardAction>
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link to={link("/merchants")} />}>
-            All merchants
-            <ChevronRightIcon data-icon="inline-end" />
+          <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>
+            {all ? `Only merchants with problems (${affected.length})` : `Show all ${data.map.rows.length} merchants`}
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent>
-        <QueryView query={query} loading={<Skeleton className="h-64 w-full rounded-xl" />} isEmpty={() => rows.length === 0} empty={<EmptyState compact title="No merchant activity" />}>
-          {() => (
-            <ul className="flex flex-col divide-y divide-border">
-              {rows.map((row, i) => {
-                const to = link(`/merchants/${encodeURIComponent(row.key)}`, { merchant_id: null })
-                return (
-                  <li key={row.key} className="animate-rise" style={{ ["--i" as string]: i + 3 }}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(to)}
-                      className="flex w-full items-center gap-3 rounded-lg py-2.5 text-left transition-colors hover:bg-tile focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tile ring-1 ring-border">
-                        <StoreIcon className="size-4" />
+      <CardContent className="flex flex-col gap-3">
+        <HeatLegend scale={SCORE_SCALE} label="Anomaly score" stops={[{ value: 0, label: "0" }, { value: 50, label: "50" }, { value: 100, label: "100" }]} />
+        <div className="overflow-x-auto">
+          <div className="min-w-[640px]">
+            <Heatmap
+              label="Anomaly score per merchant and day"
+              scale={SCORE_SCALE}
+              rowLabelWidth={74}
+              cellHeight={all ? 15 : 20}
+              columnLabelEvery={every}
+              highlightColumns={holidays}
+              rows={rows.map((r) => ({ key: r.merchant_id, label: r.merchant_id }))}
+              columns={days.map((d) => ({ key: d, label: format(parseISO(d), every > 1 ? "d MMM" : "d"), title: format(parseISO(d), "EEE d MMM") }))}
+              onRowClick={(m) => navigate(link(`/merchants/${encodeURIComponent(m)}`))}
+              cells={rows.map((r) =>
+                r.days.map((c, i) => ({
+                  value: c ? c.score : null,
+                  outline: Boolean(c?.flagged),
+                  onClick: c?.episode && c.flagged ? () => navigate(link(`/anomalies/${encodeURIComponent(c.episode as string)}`)) : undefined,
+                  ariaLabel: c ? `${r.merchant_id} ${days[i]} score ${c.score}` : undefined,
+                  tooltip: c ? (
+                    <div className="flex flex-col gap-1">
+                      <span className="font-semibold">
+                        {r.merchant_id} · {format(parseISO(days[i]), "EEE d MMM")}
                       </span>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-semibold">{row.key}</span>
-                        <span className="truncate text-sm text-muted-foreground">
-                          {fmtInt(row.transaction_count)} tx · {fmtBigAmount(row.total_amount)}
-                        </span>
-                      </span>
-                      <span className="flex flex-col items-end">
-                        <span className="font-bold text-[color:var(--status-critical)]">{fmtPercent(row.declined_rate)}</span>
-                        <span className="text-xs text-muted-foreground">{fmtInt(row.declined_count)} declined</span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </QueryView>
+                      <TipRow label="Transactions" value={`${fmtInt(c.actual)} (usual ${fmtInt(c.expected)})`} />
+                      {c.flagged ? <span className="font-medium">{c.signal}</span> : <span className="text-muted-foreground">Normal day</span>}
+                      {holidays[days[i]] && <span className="text-muted-foreground">{holidays[days[i]]}</span>}
+                    </div>
+                  ) : undefined,
+                }))
+              )}
+            />
+          </div>
+        </div>
       </CardContent>
     </GlowCard>
   )
 }
-
-/* ------------------------------------------------------------------ */
 
 export function DashboardPage() {
   const api = useApi()
   const { filters } = useFilters()
-  const summary = useQuery({
-    queryKey: ["summary", filters],
-    queryFn: ({ signal }) => api.summary(filters, signal),
+  const query = useQuery({
+    queryKey: ["ops-overview", filters.start_date, filters.end_date, filters.merchant_category],
+    queryFn: ({ signal }) => api.overview(filters, signal),
     placeholderData: keepPreviousData,
   })
-  const daily = useQuery({
-    queryKey: ["trends", filters, "daily"],
-    queryFn: ({ signal }) => api.trends(filters, "daily", signal),
-    placeholderData: keepPreviousData,
-  })
-  const s = summary.data
-  const period = s ? `${fmtDate(s.context.filters.start_date)} – ${fmtDate(s.context.filters.end_date)}` : "…"
-  const previous = s?.previous_period.start_date
-    ? `${format(parseISO(s.previous_period.start_date), "d MMM")} – ${format(parseISO(s.previous_period.end_date as string), "d MMM")}`
-    : undefined
-
+  const d = query.data
   return (
     <>
-      <PageHeader title="Network overview" description={`How SATIM merchants are doing · ${period}`}>
-        <FilterBar context={s?.context} />
+      <PageHeader title="Network overview" description="How the payment network is doing and what needs attention">
+        <FilterBar context={d?.context} hide={["merchant_id", "payment_channel", "transaction_status", "source_split"]} />
       </PageHeader>
-      <StaleBanner query={summary} />
-      <AnomalyAttention />
-
-      {summary.isPending ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-12">
-          <Skeleton className="h-[30rem] rounded-2xl xl:col-span-5" />
-          <Skeleton className="h-[30rem] rounded-2xl xl:col-span-3" />
-          <Skeleton className="h-[30rem] rounded-2xl xl:col-span-4" />
+      <StaleBanner query={query} />
+      {query.isPending ? (
+        <div className="flex flex-col gap-5">
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-32 rounded-2xl" />
+          <Skeleton className="h-80 rounded-2xl" />
         </div>
-      ) : summary.isError && !s ? (
-        <ErrorState error={summary.error} onRetry={() => summary.refetch()} />
-      ) : s && !s.context.freshness.data_available ? (
-        <EmptyState
-          icon={ShieldAlertIcon}
-          title="No processed transactions yet"
-          description="The data pipeline is importing and cleaning the official dataset. This view fills in automatically."
-        />
+      ) : query.isError && !d ? (
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
       ) : (
-        s && (
-          <>
-            <section className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-12" aria-label="Key indicators">
-              <ActivityCard summary={s} daily={daily.data?.items} previous={previous} />
-              <ValueCard summary={s} previous={previous} />
-              <RejectionCard summary={s} previous={previous} />
-            </section>
+        d && (
+          <div className={cn("flex flex-col gap-5 transition-opacity", query.isFetching && "opacity-70")}>
+            <SituationBanner data={d} />
+            <Kpis data={d} />
             <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-              <TrendCard index={3} className="xl:col-span-8" />
-              <OutcomesCard index={4} />
+              <NeedsAttention data={d} />
+              <NetworkExpected data={d} />
             </section>
-            <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-              <BreakdownCard index={5} />
-              <WatchlistCard index={6} />
-            </section>
-          </>
+            <AnomalyMap data={d} />
+          </div>
         )
       )}
-      <p className="text-xs text-muted-foreground">
-        All figures are computed live by the backend from the cleaned dataset. Amounts have no currency field in the source data.
-      </p>
     </>
   )
 }
