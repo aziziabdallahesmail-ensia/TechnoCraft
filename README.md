@@ -77,7 +77,7 @@ All numbers on screen are computed by the backend; the frontend computes no metr
 
 | # | Feature | Where | Backend endpoints |
 | --- | --- | --- | --- |
-| 1 | **Network overview**: situation banner (calm / watch / action needed, with the largest network incident in plain words); 5 KPI tiles vs the previous equal-length period (transactions, accepted value, rejection rate, anomalous merchant-days, merchants affected); network activity vs expected (with normal band and holidays); top-5 of the triage queue; **anomaly map** (merchants × days, coloured by score, flagged cells outlined, click to open); rejection rate by channel; anomalies by type with owner team | `/` | `/ops/overview` |
+| 1 | **Network overview**: situation banner (calm / watch / action needed, with the largest network incident in plain words); 5 KPI tiles vs the previous equal-length period (transactions, accepted value, rejection rate, anomalous merchant-days, merchants affected); network activity vs expected (with normal band and holidays); top-5 of the triage queue; rejection rate by channel; anomalies by type with owner team | `/` | `/ops/overview` |
 | 2 | **Global filters**: merchant, date range (calendar + presets: 7/14/30/90 days, whole dataset), category, payment channel, status and data split (train/test/live). Reset button with active-filter count, and removable filter chips. Clicking a breakdown bar applies that filter. | every screen | `/filters` |
 | 3 | **Merchant directory**: health ring (100 = behaves as usual), status (Healthy / Under watch / Needs action, clickable counters), daily-transactions sparkline with flagged days, unusual days, latest problem, search, CSV export; least healthy first | `/merchants` | `/ops/merchants` |
 | 4 | **Merchant detail**: health and KPIs vs previous period, activity against its own expected band (click a flagged day), unusual episodes with headline, owner and impact, 7-day outlook, **hour × day activity map**, printable brief, profiling group | `/merchants/:id` | `/ops/merchants/{id}`, `/forecast`, `/profiling/merchants/{id}` |
@@ -91,7 +91,7 @@ All numbers on screen are computed by the backend; the frontend computes no metr
 Additional features:
 
 - **Pipeline status page** (`/system`): backfill progress, change-capture connector, Kafka lag, replication slot, worker heartbeat, clean, duplicate, quarantined and pending counts, p95 processing latency, and the frozen feature schema with its category mapping (`/pipeline/status`, `/features/schema`).
-- **Value case** (`/value-case`): yearly cost of no monitoring vs a simple 3-sigma rule vs the AI engine (revenue lost, merchants lost, analyst time). Detection quality and incident volume are measured (`/ops/value-case`); the operator sets the business assumptions with sliders, and a sensitivity chart shows which assumption moves the savings most.
+- **Value case** (`/value-case`): yearly cost of no monitoring vs the AI engine (revenue lost, merchants lost, analyst time). Detection quality and incident volume are measured (`/ops/value-case`); the operator sets the business assumptions with sliders, and a sensitivity chart shows which assumption moves the savings most.
 - **CSV export** of the merchant, anomaly and transaction tables.
 - **Privacy and wording rules:** no card numbers (raw or masked) are ever requested or shown, and the interface uses operational wording only. The word "fraud" appears nowhere in the UI.
 
@@ -111,7 +111,6 @@ Additional features:
 | **Network incidents** | Problems shared by many merchants at once: merchants flagged per day, **rejection map channel × day** (click a day), **channel × hour** map of the worst (or selected) day, **activity vs usual by category × day** (separates holidays from incidents), then each confirmed incident with impacted merchants and root-cause hypothesis |
 | **Forecast** | Next 7 days per merchant or for the whole network, with an 80 % range, drivers (TreeSHAP) and look-ahead alerts. Produced by a full engine run (see below) |
 | **Merchant → Brief** | Printable one-page health brief: status, KPIs vs previous period, episodes with explanations, outlook, follow-up |
-| **Model lab** | Benchmark of anomaly models, detector importance, recall by type, ablations, threshold sweep, data cleaning, known limits |
 
 These screens read the engine's stored results through read-only endpoints; nothing in the database is changed. Detailed explanations and model-lab data live in `backend/artifacts/insights/`; regenerate them from the stored scores (no PyTorch needed) with:
 

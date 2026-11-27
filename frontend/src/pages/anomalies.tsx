@@ -16,7 +16,7 @@ import {
   StaleBanner,
   TableSkeleton,
 } from "@/components/states"
-import { downloadCsv, ExportButton, Pager, rowProps } from "@/components/table-tools"
+import { downloadCsv, ExportButton, Pager, rowProps, ShowMore, useShowMore } from "@/components/table-tools"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -169,6 +169,7 @@ export function AnomaliesPage() {
       CRITICALITY_ORDER.indexOf(a.criticality) -
         CRITICALITY_ORDER.indexOf(b.criticality) || b.score - a.score
   )
+  const reveal = useShowMore(items, JSON.stringify([scoped, type, criticality, page]))
 
   return (
     <>
@@ -307,7 +308,7 @@ export function AnomaliesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((a) => (
+                  {reveal.visible.map((a) => (
                     <TableRow
                       key={a.id}
                       {...rowProps(() =>
@@ -344,7 +345,8 @@ export function AnomaliesPage() {
                 </TableBody>
               </Table>
             </div>
-            {data?.total != null && (
+            <ShowMore state={reveal} noun={data?.total != null && data.total > size ? "anomalies on this page" : "anomalies"} />
+            {data?.total != null && data.total > size && (
               <Pager
                 total={data.total}
                 page={page}

@@ -6,7 +6,7 @@ import { useNavigate } from "react-router"
 import { PageHeader } from "@/components/app-shell"
 import { FilterBar } from "@/components/filter-bar"
 import { EmptyState, ErrorState, StaleBanner, TableSkeleton } from "@/components/states"
-import { downloadCsv, ExportButton, rowProps } from "@/components/table-tools"
+import { downloadCsv, ExportButton, rowProps, ShowMore, useShowMore } from "@/components/table-tools"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -74,6 +74,7 @@ export function MerchantsPage() {
   const items: MerchantHealth[] = (d?.items ?? []).filter(
     (m) => (!q || m.merchant_id.toLowerCase().includes(q.toLowerCase()) || m.category.toLowerCase().includes(q.toLowerCase())) && (!status || m.status === status)
   )
+  const reveal = useShowMore(items, JSON.stringify([q, status, filters.start_date, filters.end_date, filters.merchant_category]))
   const first = d?.days[0]
   const last = d?.days[d.days.length - 1]
   return (
@@ -145,7 +146,8 @@ export function MerchantsPage() {
           ) : items.length === 0 ? (
             <EmptyState icon={StoreIcon} title="No merchants match" description="Try another search or status." />
           ) : (
-            <div className="overflow-x-auto rounded-lg border">
+            <>
+              <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -166,7 +168,7 @@ export function MerchantsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((m) => (
+                  {reveal.visible.map((m) => (
                     <TableRow key={m.merchant_id} {...rowProps(() => navigate(link(`/merchants/${encodeURIComponent(m.merchant_id)}`)))}>
                       <TableCell className="pl-4">
                         <HealthRing value={m.health} status={m.status} />
@@ -201,7 +203,9 @@ export function MerchantsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </div>
+              </div>
+              <ShowMore state={reveal} noun="merchants" />
+            </>
           )}
         </CardContent>
       </Card>

@@ -1,5 +1,5 @@
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from "lucide-react"
-import type * as React from "react"
+import * as React from "react"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -134,4 +134,51 @@ export function rowProps(onOpen: () => void) {
       }
     },
   }
+}
+
+/**
+ * Show the first `step` rows, then reveal more on demand. Nothing is dropped:
+ * filters, search and export still work on every row. Resets when `resetKey` changes.
+ */
+export function useShowMore<T>(items: T[], resetKey: string, step = 10) {
+  const [state, setState] = React.useState({ key: resetKey, count: step })
+  const count = state.key === resetKey ? state.count : step
+  return {
+    visible: items.slice(0, count),
+    shown: Math.min(count, items.length),
+    total: items.length,
+    step,
+    more: () => setState({ key: resetKey, count: count + step }),
+    all: () => setState({ key: resetKey, count: items.length }),
+    less: () => setState({ key: resetKey, count: step }),
+  }
+}
+
+export function ShowMore({ state, noun }: { state: ReturnType<typeof useShowMore>; noun: string }) {
+  const { shown, total, step } = state
+  if (total <= step) return null
+  const left = total - shown
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+      <span className="text-muted-foreground">
+        Showing {fmtInt(shown)} of {fmtInt(total)} {noun}
+      </span>
+      {left > 0 ? (
+        <>
+          <Button variant="outline" size="sm" onClick={state.more}>
+            Show {fmtInt(Math.min(step, left))} more
+          </Button>
+          {left > step && (
+            <Button variant="ghost" size="sm" onClick={state.all}>
+              Show all
+            </Button>
+          )}
+        </>
+      ) : (
+        <Button variant="ghost" size="sm" onClick={state.less}>
+          Show less
+        </Button>
+      )}
+    </div>
+  )
 }

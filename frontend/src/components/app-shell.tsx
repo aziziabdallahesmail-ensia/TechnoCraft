@@ -3,7 +3,6 @@ import {
   ArrowLeftRightIcon,
   CalendarIcon,
   CoinsIcon,
-  CpuIcon,
   LayoutDashboardIcon,
   ListChecksIcon,
   LogOutIcon,
@@ -56,7 +55,6 @@ const NAV = [
 ]
 
 const SYSTEM_NAV = [
-  { to: "/model", label: "Model lab", icon: CpuIcon },
   { to: "/system", label: "Pipeline status", icon: ServerCogIcon },
 ]
 

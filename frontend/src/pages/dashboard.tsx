@@ -1,13 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { format, parseISO } from "date-fns"
 import { ActivityIcon, BanknoteIcon, ChevronRightIcon, PercentIcon, StoreIcon } from "lucide-react"
-import * as React from "react"
-import { Link, useNavigate } from "react-router"
+import { Link } from "react-router"
 
 import { PageHeader } from "@/components/app-shell"
 import { ExportReportButton } from "@/components/export-report-dialog"
 import { FilterBar } from "@/components/filter-bar"
-import { Heatmap, HeatLegend, TipRow, type HeatScale } from "@/components/heatmap"
 import { KpiCard } from "@/components/kpi"
 import { GlowCard } from "@/components/motion"
 import { ExpectedChart, ExpectedLegend } from "@/components/ops-charts"
@@ -135,69 +132,6 @@ function NetworkExpected({ data }: { data: OverviewData }) {
   )
 }
 
-const SCORE_SCALE: HeatScale = { kind: "sequential", max: 100 }
-
-function AnomalyMap({ data }: { data: OverviewData }) {
-  const navigate = useNavigate()
-  const link = useFilterLink()
-  const [all, setAll] = React.useState(false)
-  const { days, holidays } = data.map
-  const affected = data.map.rows.filter((r) => r.days.some((c) => c?.flagged))
-  const rows = all || affected.length === 0 ? data.map.rows : affected
-  const every = days.length > 45 ? 7 : days.length > 21 ? 3 : 1
-  return (
-    <GlowCard index={7}>
-      <CardHeader>
-        <CardTitle>Anomaly map</CardTitle>
-        <CardDescription>
-          One square per merchant and day; darker = more unusual, outlined = flagged. A column of squares points to a shared cause, a row to one merchant. Click a square to see why.
-        </CardDescription>
-        <CardAction>
-          <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>
-            {all ? `Only merchants with problems (${affected.length})` : `Show all ${data.map.rows.length} merchants`}
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <HeatLegend scale={SCORE_SCALE} label="Anomaly score" stops={[{ value: 0, label: "0" }, { value: 50, label: "50" }, { value: 100, label: "100" }]} />
-        <div className="overflow-x-auto">
-          <div className="min-w-[640px]">
-            <Heatmap
-              label="Anomaly score per merchant and day"
-              scale={SCORE_SCALE}
-              rowLabelWidth={74}
-              cellHeight={all ? 15 : 20}
-              columnLabelEvery={every}
-              highlightColumns={holidays}
-              rows={rows.map((r) => ({ key: r.merchant_id, label: r.merchant_id }))}
-              columns={days.map((d) => ({ key: d, label: format(parseISO(d), every > 1 ? "d MMM" : "d"), title: format(parseISO(d), "EEE d MMM") }))}
-              onRowClick={(m) => navigate(link(`/merchants/${encodeURIComponent(m)}`))}
-              cells={rows.map((r) =>
-                r.days.map((c, i) => ({
-                  value: c ? c.score : null,
-                  outline: Boolean(c?.flagged),
-                  onClick: c?.episode && c.flagged ? () => navigate(link(`/anomalies/${encodeURIComponent(c.episode as string)}`)) : undefined,
-                  ariaLabel: c ? `${r.merchant_id} ${days[i]} score ${c.score}` : undefined,
-                  tooltip: c ? (
-                    <div className="flex flex-col gap-1">
-                      <span className="font-semibold">
-                        {r.merchant_id} · {format(parseISO(days[i]), "EEE d MMM")}
-                      </span>
-                      <TipRow label="Transactions" value={`${fmtInt(c.actual)} (usual ${fmtInt(c.expected)})`} />
-                      {c.flagged ? <span className="font-medium">{c.signal}</span> : <span className="text-muted-foreground">Normal day</span>}
-                      {holidays[days[i]] && <span className="text-muted-foreground">{holidays[days[i]]}</span>}
-                    </div>
-                  ) : undefined,
-                }))
-              )}
-            />
-          </div>
-        </div>
-      </CardContent>
-    </GlowCard>
-  )
-}
-
 export function DashboardPage() {
   const api = useApi()
   const { filters } = useFilters()
@@ -234,7 +168,6 @@ export function DashboardPage() {
               <NeedsAttention data={d} />
               <NetworkExpected data={d} />
             </section>
-            <AnomalyMap data={d} />
           </div>
         )
       )}

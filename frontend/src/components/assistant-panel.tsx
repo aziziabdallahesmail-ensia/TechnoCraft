@@ -254,7 +254,7 @@ export function AssistantPanel() {
         <span className="hidden sm:inline">Ask the dashboard</span>
         <span className="sr-only sm:hidden">Ask the dashboard</span>
       </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]">
         <SheetHeader className="shrink-0 border-b pr-12">
           <SheetTitle>Ask the dashboard</SheetTitle>
           <SheetDescription>
