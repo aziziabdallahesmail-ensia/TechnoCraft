@@ -205,6 +205,30 @@ def test_transaction_alias_quarantine_privacy_and_live_updates(monitoring):
         assert "fraud" not in response.text.lower()
 
 
+def test_transaction_context_compares_with_the_merchants_previous_28_days(monitoring):
+    client, merchants, *_ = monitoring
+    # Merchant 0: one accepted 50 on 31 Aug (baseline); on 1 Sep 100 accepted + -20 declined.
+    context = get(client, "/transactions/1/context")
+    assert context["merchant_id"] == merchants[0]
+    assert context["day"] == "2026-09-01"
+    assert (context["baseline_start"], context["baseline_end"]) == ("2026-08-04", "2026-08-31")
+    assert context["usual"]["transaction_count"] == 1
+    assert context["same_day"]["transaction_count"] == 2
+    assert context["amount_ratio"] == 2.0
+    assert context["amount_level"] == "higher"
+    assert context["volume_level"] == "higher"
+    assert context["rejection_rate_change"] == 0.5
+    assert context["rejection_level"] is None  # fewer than five payments that day
+    # A duplicate source ID resolves to its canonical payment.
+    assert get(client, "/transactions/2/context")["same_day"] == context["same_day"]
+    # A merchant without history has no usual level to compare with.
+    new = get(client, "/transactions/4/context")
+    assert new["usual"]["transaction_count"] == 0
+    assert new["amount_ratio"] is None and new["volume_level"] is None
+    assert client.get("/transactions/5/context").status_code == 404  # quarantined
+    assert client.get("/transactions/999999/context").status_code == 404
+
+
 def test_anomalies_come_from_the_ai_engine_not_training_labels(monitoring):
     client, *_ = monitoring
     data = get(client, "/anomalies")
