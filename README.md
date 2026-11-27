@@ -140,6 +140,46 @@ Database integration tests need `TEST_DATABASE_URL` pointing to a disposable Pos
 
 ## 4. Configuration (`.env`)
 
+### Merchant profiling
+
+The **Merchant profiling** sidebar shows groups of merchants with similar daily
+transaction patterns. Open a group to inspect its normalized prototype, compare
+up to five members, browse snapshot KPIs and channel/category breakdowns, and
+follow a member to its live merchant profile.
+
+Profiles use the latest 30 calendar days of canonical transactions in
+`Africa/Algiers`, across all data splits and channels. Their window is independent
+of dashboard filters. Missing days have zero counts; undefined rates and averages
+remain null. Counts, value, average amount, rejection rate, active days, daily
+average/variability and seven-day growth update after ingestion commits. The latest
+day is marked provisional when still in progress.
+
+The separate `profiling` Compose service uses tslearn DTW k-means, with each
+merchant's counts normalized independently. It selects 2–6 groups using DTW
+silhouette scores, requires at least two members per group, and checks for changed
+inputs every five minutes. Merchants need 30 days since their first recorded
+transaction; inactive and constant series remain unclustered with an explanation.
+Groups describe activity patterns and do not imply an anomaly classification.
+
+Clustering waits for ingestion to catch up. Its PostgreSQL snapshots survive
+restarts and group links stay on the selected run. A refresh failure preserves
+the previous result and displays a delayed-refresh state. No CSV reimport or AI
+engine run is needed. `docker compose up -d --build --wait` includes this service.
+
+Host development (from `backend/`, after database setup):
+
+```bash
+uv sync --frozen --extra profiling
+uv run --extra profiling --env-file ../.env technocraft profile-once
+uv run --extra profiling --env-file ../.env technocraft profile-worker
+uv run --extra profiling pytest -q tests/test_profiling.py
+```
+
+Database tests require the disposable `TEST_DATABASE_URL` described above. The API
+and ingestion images use the lightweight `runtime` Docker target; only the
+`profiling` target installs tslearn. Stop `profiling` to disable background fitting
+without stopping transaction processing.
+
 | Variable | Purpose |
 | --- | --- |
 | `API_TOKEN` | Operator/API credential (≥ 16 chars). Used to sign in to the console. |
@@ -149,6 +189,7 @@ Database integration tests need `TEST_DATABASE_URL` pointing to a disposable Pos
 | `WEB_PORT`, `API_PORT`, `POSTGRES_PORT`, `KAFKA_PORT`, `CONNECT_PORT` | Host port overrides (defaults 8080, 8000, 55432, 59092, 18083) |
 | `CORS_ORIGINS` | Only needed if a browser calls the API directly. The bundled console uses its `/api` proxy instead. |
 | `PREPROCESSING_VERSION`, `KAFKA_*`, `DEBEZIUM_*` | Pipeline versioning and stream names (defaults are fine) |
+| `PROFILING_INTERVAL_SECONDS` | Background clustering interval; default 300, allowed 30–3600 seconds |
 
 ## 5. Backend API
 
@@ -165,6 +206,8 @@ Database integration tests need `TEST_DATABASE_URL` pointing to a disposable Pos
 | `GET /anomalies`, `/anomalies/{id}`, `/anomalies/{id}/explanation` | AI-engine anomaly episodes and their grounded explanations |
 | `GET /model` | Selected model, held-out test metrics, prediction-file SHA-256 |
 | `GET /pipeline/status`, `GET /features/schema` | Pipeline health, feature schema |
+| `GET /profiling/merchants/{id}` | Live 30-day merchant profile and latest snapshot membership |
+| `GET /profiling/clusters`, `GET /profiling/clusters/{id}?run_id=…` | Group overview/freshness and immutable group drilldown |
 
 Filters, metric definitions and conventions are in [the API guide](docs/backend-api.md). Architecture, recovery and the Decision Log are in [docs/](docs/).
 

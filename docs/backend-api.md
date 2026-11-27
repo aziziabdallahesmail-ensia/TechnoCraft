@@ -67,6 +67,39 @@ longer used. No external authentication service is required.
 trusted local/server clients; a future browser authentication flow is outside this
 backend migration. `CORS_ORIGINS` optionally allows exact browser origins.
 
+## Merchant profiling contracts
+
+Profiling uses its own network-wide 30-day window, ending on the latest canonical
+transaction date in `Africa/Algiers`. Dashboard filter parameters do not apply.
+It never reads anomaly targets. Every endpoint uses the standard Bearer token.
+
+- `GET /profiling/merchants/{merchant_id}` returns a live `MerchantProfile`:
+  window, first/last activity, daily series, normalized counts, KPIs, channel and
+  category breakdowns, ingestion context, eligibility, and latest run membership.
+  Missing calendar days have zero counts/value and null undefined averages/rates.
+  No processed history returns 404. Monetary values are decimal strings.
+- `GET /profiling/clusters` returns `state`, `run`, `clusters`,
+  `unclustered_counts`, `input_changed`, `refresh_interval_seconds`,
+  `worker_heartbeat_at`, and a sanitized
+  `error_code`. States are `warming_up`, `current`, `catching_up`, `stale`, and
+  `insufficient_data`. Before the first publication, `run` is null.
+- `GET /profiling/clusters/{cluster_id}?run_id={id}` returns the specified run,
+  group prototype, aggregate KPIs/breakdowns, and snapshot member profiles with
+  DTW distances. Optional `q` searches merchant IDs; `limit` defaults to 20
+  (1–100), `offset` to 0. Run IDs are required and version-scoped; an unknown
+  run/group returns 404. Invalid parameters return 422.
+
+Run metadata includes the source-data cutoff, date window, provisional latest-day
+flag, algorithm configuration, candidate silhouette scores, chosen score, duration,
+and merchant/group counts. Cluster IDs are meaningful only within their run.
+Live profile KPIs can differ from saved membership KPIs after new arrivals.
+
+`active_days` counts nonzero-count days; `average_daily_transactions` divides by
+30; `daily_count_variability` is population standard deviation / mean daily count.
+`seven_day_growth_percent` compares the last seven days with the preceding seven.
+Undefined ratios remain null. Group rejection rates use pooled counts, not the
+average of merchant rates. Centroids are normalized patterns, not payment totals.
+
 ## Filters and conventions
 
 Shared query parameters:

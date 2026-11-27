@@ -58,6 +58,39 @@ reads those files only. Anomaly routes never query the database or reinterpret
 training labels as results. See [models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
 [models/MODEL_REPORT.md](models/MODEL_REPORT.md) for the engine itself.
 
+## Merchant profiling service
+
+`profiling.py` shares the monitoring aggregation primitives and reads canonical
+merchant/day data in one read-only repeatable-read snapshot. It fills a 30-day
+calendar and computes exact-value KPIs. The API does not import tslearn or fit
+models. Profile queries remain live without an additional aggregation pipeline.
+
+`profiling_worker.py` runs separately every `PROFILING_INTERVAL_SECONDS` (300 by
+default), immediately checks on startup, and skips unchanged fingerprints. It
+defers fitting while ingestion is catching up. A session advisory lock per
+preprocessing version prevents concurrent fitting; publication uses that same
+connection so losing the lease cannot publish a competing snapshot. A separate
+ten-second heartbeat stays responsive while DTW runs, and failures retry with
+bounded backoff without discarding the last successful run.
+
+`profiling_fit.py` uses tslearn 0.10.0: per-series mean/variance normalization,
+DTW k-means with a two-day Sakoe–Chiba radius, three initializations and seed 42.
+Candidates 2–6 are bounded by distinct patterns and available members; groups
+with fewer than two members are rejected. DTW silhouette selects the best valid
+candidate, with fewer groups preferred on ties. New (<30-day history), inactive,
+and constant-count merchants remain unclustered. The latest day may be partial;
+both API and console disclose this.
+
+`pipeline.profiling_runs`, `profiling_clusters`, and `profiling_memberships` store
+configuration, input fingerprints, quality, centroids, distances, and snapshot
+series/KPIs. All rows publish atomically and follow existing private-schema RLS
+and grants. Runs are immutable, version-scoped, and linked explicitly in group
+URLs. Tables are additive bootstrap changes: no source or AI-artifact rewrite.
+The worker's Docker target alone installs the locked `profiling` extra. Stop its
+Compose service to disable fitting while continuing normal ingestion and reads.
+Container entrypoints use `uv run --no-sync`: the image build installs the locked
+environment, and startup never needs to rebuild the package or fetch dependencies.
+
 ## Preprocessing contract
 
 Artifact fitting reads only `source_split='train'` from the database, excludes exact

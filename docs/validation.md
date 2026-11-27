@@ -1,5 +1,39 @@
 # Verification record
 
+## Merchant profiling verification (2026-11-27)
+
+- **67 backend tests passed** with the locked `profiling` extra; the unrelated
+  optional AI-engine suite was skipped and the separate E2E case deselected.
+  Coverage includes exact-value live aggregation, local-day boundaries, partial
+  days, late arrivals, duplicates/replays, version isolation, history eligibility,
+  normalized/shifted patterns, deterministic DTW grouping, insufficient diversity,
+  snapshot pagination/authentication/privacy, RLS access, repeatable bootstrap,
+  rollback on publication failure, lost leases, and overlapping worker prevention.
+- The separate **E2E test passed in 182.93 seconds**, using only its disposable
+  `technocraft_e2e_profiling` database and isolated CDC/Kafka namespace. A second
+  transaction for the same merchant changed its live profile before membership
+  refreshed; another profiling cycle published a newer snapshot, then skipped
+  unchanged input. Worker restart and full replay preserved canonical counts.
+  Commit-to-Feast latencies were 0.415–1.222 seconds.
+- `npm run lint`, `npm run build`, Ruff checks/format checks, and whitespace
+  validation passed. Browser access was unavailable in this session, so visual
+  layout and interactive browser behavior were not manually verified.
+- A read-only fit on the existing 35 canonical merchants selected three groups
+  of 11, 9, and 15 over 25 September–24 October 2026. DTW silhouette was 0.0453;
+  group separation is modest and the console exposes the score for inspection.
+  Profiles are descriptive activity groups, independent of anomaly predictions.
+- Runtime and profiling Docker targets built successfully. The local backend
+  returned HTTP 200 for health, profiling overview, pinned group detail, and a
+  live merchant profile with 30 daily points. The profiling worker published
+  three groups for all 35 merchants, and overview freshness reported `current`.
+  Container entrypoints skip package synchronization, keeping startup offline.
+- The final frontend served `/profiling` with HTTP 200. Its `/api` proxy returned
+  401 without a credential and 200 with the existing operator token. Group detail,
+  30-point live profiles, persisted membership links, and the configured 300-second
+  refresh interval were verified through that proxy after container recreation.
+
+## Previous platform verification
+
 Verified on 2026-11-27 using Python 3.12.14, uv 0.12.5, and the locked dependencies.
 The current deployment is local Docker PostgreSQL, Kafka, Connect, initializer,
 FastAPI, and the feature worker. No hosted database or identity service is used.
