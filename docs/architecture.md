@@ -52,10 +52,12 @@ The HTTP service no longer depends on a hosted identity provider.
 
 Anomaly/explanation interfaces serve the results of the AI engine in
 `backend/src/technocraft_backend/ml/` (imported from the satim2 work). The engine
-writes merchant-day scores, incidents, and model selection to `backend/artifacts/`
-and the submission to `backend/outputs/y_pred_anomalies.csv`; `anomaly_results.py`
-reads those files only. Anomaly routes never query the database or reinterpret
-training labels as results. See [models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
+receives immutable, model-compatible Feast snapshots from the dedicated detection worker.
+Completed merchant-days, episodes and grounded explanations publish atomically to PostgreSQL;
+anomaly routes read the latest successful run. Official CSV evaluation still writes artifacts
+and the submission; `DETECTION_RESULTS_SOURCE=artifacts` explicitly selects that rollback mode.
+See [LIVE_DETECTION.md](LIVE_DETECTION.md) for scheduling, training-reference and recovery rules,
+[models/ARCHITECTURE.md](models/ARCHITECTURE.md) and
 [models/MODEL_REPORT.md](models/MODEL_REPORT.md) for the engine itself.
 
 ## Merchant profiling service

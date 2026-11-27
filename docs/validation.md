@@ -1,5 +1,41 @@
 # Verification record
 
+## Live detection verification (2026-11-27)
+
+- The complete non-E2E, non-legacy-ML suite passed **76 tests** in 513.74 seconds.
+  Three additional regression cases passed in focused runs after the final fixes:
+  mixed timestamp precision, child termination on lease loss, and supervisor exit
+  after a broken lease connection. The quarantined-input receipt case was also
+  rerun with an actual operational rejection. This covers all 79 current tests in
+  that selection, including the existing profiling tests.
+- Final feature/model parity was repeated after the ISO timestamp fix: **2 tests
+  passed in 251.56 seconds**. All official training features, nulls and dtypes match
+  the original builder through actual Feast historical retrieval. The original CSV
+  entry point and Feast inference path have identical daily decisions, episode
+  assignments, signals, criticalities and explanations, with score tolerance `1e-9`.
+- The real CDC E2E test passed in **467.16 seconds**, using a disposable
+  `technocraft_e2e*` database and separate Kafka namespace. It checks backfill,
+  hard restart, replay, live profiling, and an automatically supervised detection
+  run followed by a second successful run for a late closed-day arrival.
+  Commit-to-Feast times were **1.039–1.858 seconds** in that run.
+- **16 legacy detection/ML checks passed** in 271.12 seconds, including
+  determinism, grounded explanations, privacy, public holidays, cold starts,
+  Shapley attribution and held-out-label invariance. Two forecast-dependent
+  checks were deselected because this worker disables forecasting. The initial
+  unrestricted run was stopped at the forecast API check after nine passes;
+  all generated test artifacts were confined to `/tmp`.
+- Runtime, profiling, detection and frontend images built. The local detector
+  completed through **26 November 2026** and the activated API reports `current`
+  with **74 episodes**. Authenticated web-proxy checks returned HTTP 200 for
+  status, transaction inclusion, model metadata, episode details/explanations,
+  profiling and operational feature schema; unauthenticated detection status is 401.
+- Ruff, whitespace checks, frontend ESLint and the production build passed.
+  Browser access was unavailable, so interactive layout was not visually verified.
+- Official CSVs, prediction output, saved artifacts and `AGENTS.md` are unchanged.
+  Detector/model/systemic/deep/threshold/explanation algorithms are unchanged;
+  model edits are limited to input transport, explicit calendar end and optional
+  suppression of file writes. Runtime forecasting is disabled.
+
 ## Merchant profiling verification (2026-11-27)
 
 - **67 backend tests passed** with the locked `profiling` extra; the unrelated

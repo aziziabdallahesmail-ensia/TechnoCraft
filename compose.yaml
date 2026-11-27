@@ -16,6 +16,9 @@ x-backend: &backend
     FEAST_USAGE: "False"
     PREPROCESSING_VERSION: ${PREPROCESSING_VERSION:-v1}
     PROFILING_INTERVAL_SECONDS: ${PROFILING_INTERVAL_SECONDS:-300}
+    DETECTION_INTERVAL_SECONDS: ${DETECTION_INTERVAL_SECONDS:-60}
+    DETECTION_GRACE_SECONDS: ${DETECTION_GRACE_SECONDS:-300}
+    DETECTION_RESULTS_SOURCE: ${DETECTION_RESULTS_SOURCE:-database}
     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     KAFKA_CONNECT_URL: http://connect:8083
     KAFKA_TOPIC_PREFIX: ${KAFKA_TOPIC_PREFIX:-satim}
@@ -137,6 +140,20 @@ services:
       initialize: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
     restart: unless-stopped
+
+  detection:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: detection
+    image: technocraft-detection:local
+    command: [uv, run, --frozen, --no-dev, --no-sync, --extra, detection, technocraft, detection-worker]
+    depends_on:
+      initialize: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+    stop_grace_period: 30s
 
   frontend:
     build: ./frontend
