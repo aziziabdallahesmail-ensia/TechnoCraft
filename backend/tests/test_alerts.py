@@ -347,11 +347,39 @@ def test_several_new_critical_episodes_share_one_email(store):
         alerts.create_admin(conn, "Karim", "karim@satim.dz")
     send = Recorder()
     assert alerts.dispatch(settings, store, sender=send)["sent"] == 2
-    ((recipients, subject),) = send.calls
-    assert recipients == ["amina@satim.dz", "karim@satim.dz"]
-    assert subject == "2 critical anomalies across 2 merchants"
+    # One message per administrator, so nobody sees the other addresses.
+    assert [recipients for recipients, _ in send.calls] == [["amina@satim.dz"], ["karim@satim.dz"]]
+    assert {subject for _, subject in send.calls} == {"2 critical anomalies across 2 merchants"}
     with store.connection() as conn:
         assert {r["state"] for r in alerts.recent(conn)} == {"sent"}
+
+
+class FailFor(Recorder):
+    def __init__(self, bad):
+        super().__init__()
+        self.bad = bad
+
+    def __call__(self, settings, recipients, subject, text, html):
+        self.calls.append((recipients, subject))
+        if recipients[0] == self.bad:
+            raise alerts.AlertError("The mail server refused the recipient address")
+
+
+@pytest.mark.integration
+def test_one_bad_address_does_not_block_the_other_administrators(store):
+    settings = replace(SETTINGS, database_url=store.pool.conninfo)
+    completed_run(store, [episode(episode_id="x:EP-0001")])
+    with store.connection() as conn:
+        alerts.create_admin(conn, "Amina", "amina@satim.dz")
+        alerts.create_admin(conn, "Typo", "typo@satim.dz")
+    send = FailFor("typo@satim.dz")
+    assert alerts.dispatch(settings, store, sender=send)["sent"] == 1
+    with store.connection() as conn:
+        (row,) = alerts.recent(conn)
+    assert row["state"] == "sent" and row["recipients"] == 1
+    assert row["error"].startswith("1 of 2 recipients failed")
+    # Delivered to someone: not resent on the next cycle.
+    assert alerts.dispatch(settings, store, sender=send)["state"] == "idle"
 
 
 @pytest.mark.integration
