@@ -114,6 +114,12 @@ def main():
     replay.add_argument("--group", required=True)
     snapshot = sub.add_parser("snapshot", help="Request an incremental resnapshot for a rebuild")
     snapshot.add_argument("--confirm", action="store_true", required=True)
+    admin = sub.add_parser("create-admin", help="Create an administrator who receives alerts")
+    admin.add_argument("--name", required=True)
+    admin.add_argument("--email", required=True)
+    admin.add_argument("--no-alerts", action="store_true", help="Create without email alerts")
+    admin.add_argument("--test", action="store_true", help="Send a test email afterwards")
+    sub.add_parser("send-alerts", help="Email administrators about new critical anomalies now")
     serve = sub.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -138,6 +144,28 @@ def main():
         if args.command == "initialize":
             initialize(settings)
             return 0
+        if args.command in ("create-admin", "send-alerts"):
+            from . import alerts
+
+            store = Store(settings.database_url).open()
+            try:
+                if args.command == "send-alerts":
+                    print(json.dumps(alerts.dispatch(settings, store)))
+                    return 0
+                with store.connection() as conn:
+                    try:
+                        admin = alerts.create_admin(conn, args.name, args.email, not args.no_alerts)
+                    except (ValueError, LookupError) as exc:
+                        raise UserError(str(exc)) from None
+                print(f"Administrator {admin['name']} <{admin['email']}> created")
+                if args.test:
+                    alerts.send(settings, [admin["email"]], *alerts.test_message(settings, admin))
+                    print("Test email sent")
+                return 0
+            except alerts.AlertError as exc:
+                raise UserError(str(exc)) from None
+            finally:
+                store.close()
         if args.command == "preflight":
             result = preflight(settings.cdc_database_url)
             print(json.dumps(result))

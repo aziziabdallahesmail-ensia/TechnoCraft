@@ -33,6 +33,16 @@ class Settings:
     assistant_database_url: str = ""
     google_api_key: str = ""
     assistant_model: str = "gemini-4-hydrogen"
+    # Critical-anomaly email alerts (alerts.py). Empty smtp_host = delivery not configured.
+    alerts_enabled: bool = True
+    alert_lookback_days: int = 2
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_security: str = "starttls"
+    alert_sender: str = "SATIM Monitor <alerts@satim.local>"
+    console_url: str = "http://127.0.0.1:8080"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -64,6 +74,16 @@ class Settings:
         results_source = os.environ.get("DETECTION_RESULTS_SOURCE", "artifacts")
         if results_source not in ("database", "artifacts"):
             raise UserError("DETECTION_RESULTS_SOURCE must be database or artifacts")
+        try:
+            smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+            lookback = int(os.environ.get("ALERT_LOOKBACK_DAYS", "2"))
+        except ValueError as exc:
+            raise UserError("SMTP_PORT and ALERT_LOOKBACK_DAYS must be integers") from exc
+        if not 1 <= smtp_port <= 65535 or not 0 <= lookback <= 30:
+            raise UserError("SMTP_PORT must be 1-65535 and ALERT_LOOKBACK_DAYS 0-30")
+        smtp_security = os.environ.get("SMTP_SECURITY", "starttls").lower()
+        if smtp_security not in ("starttls", "ssl", "none"):
+            raise UserError("SMTP_SECURITY must be starttls, ssl or none")
         return cls(
             database_url=database_url,
             api_token=api_token,
@@ -86,6 +106,15 @@ class Settings:
             assistant_database_url=os.environ.get("ASSISTANT_DATABASE_URL", ""),
             google_api_key=os.environ.get("GOOGLE_API_KEY", ""),
             assistant_model=os.environ.get("ASSISTANT_MODEL", "gemini-4-hydrogen"),
+            alerts_enabled=os.environ.get("ALERTS_ENABLED", "true").lower() == "true",
+            alert_lookback_days=lookback,
+            smtp_host=os.environ.get("SMTP_HOST", ""),
+            smtp_port=smtp_port,
+            smtp_username=os.environ.get("SMTP_USERNAME", ""),
+            smtp_password=os.environ.get("SMTP_PASSWORD", ""),
+            smtp_security=smtp_security,
+            alert_sender=os.environ.get("ALERT_SENDER", "") or "SATIM Monitor <alerts@satim.local>",
+            console_url=os.environ.get("CONSOLE_URL", "") or "http://127.0.0.1:8080",
             cors_origins=tuple(
                 origin.strip()
                 for origin in os.environ.get("CORS_ORIGINS", "").split(",")

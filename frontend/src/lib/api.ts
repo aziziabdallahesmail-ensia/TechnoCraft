@@ -4,6 +4,8 @@
 
 import type {
   ActivityFilters,
+  AdminAccount,
+  AlertStatus,
   AnomalyExplanation,
   Anomaly,
   AnomalyList,
@@ -135,7 +137,7 @@ interface RequestOptions {
   token: string | null
   params?: Query
   signal?: AbortSignal
-  method?: "GET" | "POST"
+  method?: "GET" | "POST" | "PATCH" | "DELETE"
   body?: unknown
   accept?: string
 }
@@ -177,7 +179,9 @@ async function send(
 }
 
 export async function request<T>(path: string, options: RequestOptions): Promise<T> {
-  return (await (await send(path, options)).json()) as T
+  const response = await send(path, options)
+  // 204 No Content (e.g. deletions) has no JSON body.
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 export interface DownloadedFile {
@@ -362,6 +366,29 @@ export function createApi(token: string | null) {
       get<PipelineStatus>("/pipeline/status", undefined, signal),
     featureSchema: (signal?: AbortSignal) =>
       get<FeatureSchema>("/features/schema", undefined, signal),
+    alertStatus: (signal?: AbortSignal) =>
+      get<AlertStatus>("/alerts/status", undefined, signal),
+    createAdmin: (body: { name: string; email: string; receives_alerts?: boolean }) =>
+      request<AdminAccount>("/alerts/admins", { token, method: "POST", body }),
+    updateAdmin: (
+      id: string,
+      body: Partial<Pick<AdminAccount, "name" | "email" | "receives_alerts">>
+    ) =>
+      request<AdminAccount>(`/alerts/admins/${encodeURIComponent(id)}`, {
+        token,
+        method: "PATCH",
+        body,
+      }),
+    deleteAdmin: (id: string) =>
+      request<void>(`/alerts/admins/${encodeURIComponent(id)}`, {
+        token,
+        method: "DELETE",
+      }),
+    testAdminEmail: (id: string) =>
+      request<{ sent: boolean; email: string }>(
+        `/alerts/admins/${encodeURIComponent(id)}/test`,
+        { token, method: "POST" }
+      ),
     dashboardReport: (
       filters: ReportFilters,
       sections: readonly ReportSection[],

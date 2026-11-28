@@ -606,3 +606,38 @@ export interface InsightsStatus {
   xai_available: boolean
   forecast: { available: boolean; targets: string[]; built_at: string | null }
 }
+
+/** An administrator who can receive critical-anomaly email alerts. */
+export interface AdminAccount {
+  id: string
+  name: string
+  email: string
+  receives_alerts: boolean
+  created_at: string
+}
+
+export interface AlertNotification {
+  alert_key: string
+  episode_id: string
+  merchant_id: string
+  start_date: string
+  end_date: string
+  anomaly_type: AnomalyType
+  score: number
+  state: "sent" | "failed"
+  recipients: number
+  attempts: number
+  error: string | null
+  sent_at: string | null
+  updated_at: string
+}
+
+export interface AlertStatus {
+  enabled: boolean
+  mail_configured: boolean
+  sender: string
+  lookback_days: number
+  rule: "critical"
+  admins: AdminAccount[]
+  recent: AlertNotification[]
+}

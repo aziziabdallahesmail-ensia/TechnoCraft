@@ -225,6 +225,36 @@ create table if not exists pipeline.detection_episodes (
 );
 create index if not exists detection_episodes_page_idx
     on pipeline.detection_episodes (run_id, score desc, start_date, id);
+-- Administrator accounts that receive critical-anomaly email alerts (alerts.py).
+create table if not exists pipeline.admin_accounts (
+    id uuid primary key default gen_random_uuid(),
+    name text not null check (length(name) between 1 and 120),
+    email text not null check (length(email) between 3 and 320),
+    receives_alerts boolean not null default true,
+    created_at timestamptz not null default now()
+);
+create unique index if not exists admin_accounts_email_idx
+    on pipeline.admin_accounts (lower(email));
+-- One row per alerted episode (stable key across detection runs): sent once, failures retried.
+create table if not exists pipeline.alert_notifications (
+    alert_key text primary key,
+    episode_id text not null,
+    run_id uuid,
+    merchant_id text not null,
+    start_date date not null,
+    end_date date not null,
+    anomaly_type text not null,
+    score double precision not null,
+    state text not null check (state in ('sent', 'failed')),
+    recipients integer not null default 0,
+    attempts integer not null default 0,
+    error text,
+    sent_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+create index if not exists alert_notifications_recent_idx
+    on pipeline.alert_notifications (updated_at desc);
 create table if not exists feast_offline.detection_features_v1 (
     row_key text primary key,
     run_id uuid not null references pipeline.detection_runs(id) on delete cascade,

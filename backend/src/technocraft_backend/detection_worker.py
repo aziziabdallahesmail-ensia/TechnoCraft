@@ -15,6 +15,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
+from . import alerts
 from .db import Store
 from .detection_features import DetectionFeatures
 from .detection_inputs import (
@@ -198,6 +199,18 @@ def cycle(settings, store, features, *, lease=None, stop=None, now=None, evaluat
         raise
 
 
+def notify(settings, store):
+    """Email administrators about new critical episodes. Never interrupts detection."""
+    try:
+        outcome = alerts.dispatch(settings, store)
+        if outcome["sent"] or outcome["failed"]:
+            logger.info("Critical alerts: %s sent, %s failed", outcome["sent"], outcome["failed"])
+        elif outcome["state"] in ("no_recipients", "mail_not_configured"):
+            logger.warning("%s critical alert(s) waiting: %s", outcome["pending"], outcome["state"])
+    except Exception as exc:
+        logger.warning("Critical alerts unavailable (%s); payload omitted", type(exc).__name__)
+
+
 def run(settings, *, once=False):
     stop = threading.Event()
     if not once:
@@ -242,6 +255,7 @@ def run(settings, *, once=False):
                     result = cycle(settings, store, features, lease=lease, stop=stop)
                     state.update(value=result["state"], retries=0, error=None)
                     logger.info("Detection cycle %s", result["state"])
+                    notify(settings, store)
                 except Exception as exc:
                     state.update(
                         value="retrying", retries=state["retries"] + 1, error=type(exc).__name__
