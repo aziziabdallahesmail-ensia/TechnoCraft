@@ -312,6 +312,7 @@ def footer_text(settings) -> str:
 
 
 def test_message(settings, admin: dict) -> tuple[str, str, str]:
+    sender = sender_identity(settings)[1] or "the SATIM Monitor address"
     subject = "SATIM Monitor: email alerts are set up"
     text = (
         f"Hello {admin['name']},\n\n"
@@ -319,6 +320,8 @@ def test_message(settings, admin: dict) -> tuple[str, str, str]:
         "From now on you will receive an email as soon as the detection engine finds a "
         "critical anomaly that needs to be handled. Lower-priority anomalies stay in the "
         "console and are not emailed.\n\n"
+        f"So that alerts never land in spam, add {sender} to your contacts now "
+        "(and if this message is in Spam, mark it as Not spam).\n\n"
         f"Open the console: {settings.console_url}\n" + footer_text(settings)
     )
     body = (
@@ -330,6 +333,11 @@ def test_message(settings, admin: dict) -> tuple[str, str, str]:
             "From now on you will receive an email as soon as the detection engine finds a "
             "critical anomaly that needs to be handled. Lower-priority anomalies stay in the "
             "console and are not emailed."
+        )
+        + '<div style="height:10px"></div>'
+        + paragraph(
+            f"So that alerts never land in spam, add {sender} to your contacts now "
+            "(and if this message is in Spam, mark it as Not spam)."
         )
         + button(settings.console_url, "Open the console")
     )
@@ -556,13 +564,24 @@ def dispatch(settings, store, *, sender=send) -> dict:
     message = (
         episode_message(settings, todo[0]) if len(todo) == 1 else digest_message(settings, todo)
     )
-    error = None
-    try:
-        sender(settings, recipients, *message)
-        counts["sent"] = len(todo)
-    except AlertError as exc:
-        error = str(exc)
-        counts["failed"] = len(todo)
+    # One message per administrator: nobody sees the others' addresses, and single-recipient
+    # notifications are treated better by spam filters than one message to a list.
+    delivered, failure = 0, None
+    for recipient in recipients:
+        try:
+            sender(settings, [recipient], *message)
+            delivered += 1
+        except AlertError as exc:
+            failure = str(exc)
+    state = "sent" if delivered else "failed"
+    error = (
+        None
+        if failure is None
+        else failure
+        if not delivered
+        else f"{len(recipients) - delivered} of {len(recipients)} recipients failed: {failure}"
+    )
+    counts["sent" if delivered else "failed"] = len(todo)
     with store.connection() as conn, conn.cursor() as cur:
         cur.executemany(
             "insert into pipeline.alert_notifications as n (alert_key, episode_id, run_id, "
@@ -584,10 +603,10 @@ def dispatch(settings, store, *, sender=send) -> dict:
                     episode["end_date"],
                     episode["payload"].get("anomaly_type", "ATYPICAL_SURGE"),
                     episode["score"],
-                    "failed" if error else "sent",
-                    len(recipients),
+                    state,
+                    delivered,
                     error,
-                    error is None,
+                    state == "sent",
                 )
                 for episode in todo
             ],
