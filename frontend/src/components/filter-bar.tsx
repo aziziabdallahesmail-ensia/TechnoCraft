@@ -79,6 +79,7 @@ export function DateRangeFilter({ context }: { context?: Context }) {
       explicit={Boolean(filters.start_date || filters.end_date)}
       coverage={context?.coverage}
       testPeriod={testPeriodOf(context)}
+      trainPeriod={trainPeriodOf(context)}
       onChange={(start_date, end_date) => setFilters({ start_date, end_date })}
     />
   )
@@ -91,6 +92,11 @@ export function testPeriodOf(context?: Context) {
   return (context as (Context & { test_period?: Period }) | undefined)?.test_period
 }
 
+/** Engine screens also report the historical (training) period. */
+export function trainPeriodOf(context?: Context) {
+  return (context as (Context & { train_period?: Period }) | undefined)?.train_period
+}
+
 /**
  * Period picker with presets. Controlled: `onChange(null, null)` restores the
  * backend's default period (the last 30 days of data).
@@ -101,6 +107,7 @@ export function DateRangePicker({
   explicit,
   coverage,
   testPeriod,
+  trainPeriod,
   onChange,
   className,
 }: {
@@ -109,6 +116,7 @@ export function DateRangePicker({
   explicit: boolean
   coverage?: Context["coverage"]
   testPeriod?: Period
+  trainPeriod?: Period
   onChange: (start: string | null, end: string | null) => void
   className?: string
 }) {
@@ -129,6 +137,7 @@ export function DateRangePicker({
 
   const presets: { label: string; days?: number; full?: boolean; range?: Period }[] = [
     ...(testPeriod ? [{ label: "Test period", range: testPeriod }] : []),
+    ...(trainPeriod ? [{ label: "Historical period", range: trainPeriod }] : []),
     { label: "Last 7 days", days: 7 },
     { label: "Last 14 days", days: 14 },
     { label: "Last 30 days", days: 30 },

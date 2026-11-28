@@ -60,17 +60,23 @@ def _f(value, digits: int = 2):
 def bounds() -> dict:
     s = insights.scores()
     test = s[s.split == "test"]
+    train = s[s.split == "train"]
     return {
         "first": s.date_str.min(),
         "last": s.date_str.max(),
         "test_start": test.date_str.min() if len(test) else s.date_str.min(),
         "test_end": test.date_str.max() if len(test) else s.date_str.max(),
+        "train_start": train.date_str.min() if len(train) else s.date_str.min(),
+        "train_end": train.date_str.max() if len(train) else s.date_str.max(),
     }
 
 
-def period(start: date | None, end: date | None) -> tuple[str, str]:
+def period(start: date | None, end: date | None, split: str | None = None) -> tuple[str, str]:
+    """Chosen dates, else the chosen split's own period (historical or evaluation)."""
     b = bounds()
     if not start and not end:
+        if split == "train":
+            return b["train_start"], b["train_end"]
         return b["test_start"], b["test_end"]
     s = start.isoformat() if start else b["first"]
     e = end.isoformat() if end else b["last"]
@@ -111,6 +117,7 @@ def context(
         },
         "coverage": {"start_date": b["first"], "end_date": b["last"]},
         "test_period": {"start_date": b["test_start"], "end_date": b["test_end"]},
+        "train_period": {"start_date": b["train_start"], "end_date": b["train_end"]},
         "freshness": {
             "latest_transaction_at": None,
             "last_processed_at": None,
@@ -309,11 +316,13 @@ def overview(
     with matching transactions in the period (from the official transaction files, the same
     data the engine scored), and ``transaction_scope`` says so.
     """
-    p_start, p_end = period(start, end)
+    p_start, p_end = period(start, end, split)
     if merchant_scope is None and (channel or status):
         merchant_scope = merchants_with(p_start, p_end, channel, status)
     rows = _slice(p_start, p_end, category, merchant, split, merchant_scope)
-    prev_rows = _slice(*previous(p_start, p_end), category, merchant, split, merchant_scope)
+    # The previous period is the same number of days just before, whatever split they belong
+    # to: the evaluation period is compared with the last historical days.
+    prev_rows = _slice(*previous(p_start, p_end), category, merchant, None, merchant_scope)
     alpha = _alpha()
     holidays = _holidays()
     days = sorted(rows.date_str.unique())

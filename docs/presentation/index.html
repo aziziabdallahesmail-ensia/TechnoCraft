@@ -61,6 +61,21 @@ b { font-weight: 700; }
 .track { display: flex; flex-direction: column; gap: 10px; }
 .track .labels { display: flex; justify-content: space-between; align-items: baseline; }
 
+/* evaluation tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 22px; line-height: 1.25; }
+.tbl th { text-align: left; font-size: 17px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 0 14px 10px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--soft); }
+.tbl .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl td.m { color: var(--muted); font-size: 19px; }
+.tbl tr.pick td { color: var(--text); font-weight: 700; background: rgba(126,211,33,.12); }
+.tbl tr.pick td.n { color: var(--green); }
+.fam { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.fam p { font-size: 24px; color: var(--soft); }
+.fam b { font-size: 36px; color: var(--text); }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat .v { font-size: 56px; font-weight: 800; line-height: 1; }
+.stat .k { font-size: 22px; color: var(--muted); line-height: 1.3; }
+
 /* arrival motion, replayed each time a slide becomes active */
 @keyframes rise { from { opacity: 0; transform: translateY(28px); } }
 @keyframes fade { from { opacity: 0; } }
@@ -86,18 +101,24 @@ aside { display: none; }
 <div id="stage">
 
 <!-- 1 · Cover -->
-<section class="slide center" style="gap:48px;">
-  <div class="row rise" style="align-items:center; gap:28px;">
-    <svg width="112" height="112" viewBox="0 0 112 112" aria-label="SATIM Monitor logo"><rect width="112" height="112" rx="26" fill="#b3121a"/><polyline points="18,56 38,56 47,82 65,28 74,56 94,56" fill="none" stroke="#f2f2f0" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>
-    <div style="display:flex; flex-direction:column; gap:4px;">
-      <p style="font-size:44px; font-weight:800;">SATIM Monitor</p>
-      <p style="font-size:28px; color:var(--muted);">Payment anomaly intelligence</p>
+<section class="slide center" style="gap:44px;">
+  <p class="eyebrow rise">Hackathon TechnoCraft 2026 · ENSIA × SATIM · Final presentation</p>
+  <div class="row rise" style="align-items:center; gap:36px; --i:1;">
+    <svg width="150" height="150" viewBox="0 0 112 112" aria-label="SATIM Monitor logo"><rect width="112" height="112" rx="26" fill="#b3121a"/><polyline points="18,56 38,56 47,82 65,28 74,56 94,56" fill="none" stroke="#f2f2f0" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <h1 style="font-size:120px;">SATIM Monitor</h1>
+      <p style="font-size:34px; color:var(--soft);">Payment Anomaly Intelligence</p>
     </div>
   </div>
-  <h1 class="rise" style="--i:1; width:1500px;">Catch payment incidents the day they start, and know what to do.</h1>
-  <p class="lead rise" style="--i:2; width:1300px;">An explainable AI monitoring platform for SATIM’s merchant network: live data, one verdict, a ranked queue, an alert when it is critical.</p>
-  <p class="small fadein" style="--i:4;">TechnoCraft · AI Challenge · November 2026</p>
-  <aside>Open with the promise in one sentence: SATIM Monitor catches payment incidents at SATIM merchants on the day they start, explains them in plain words, ranks them, and emails an administrator when one is critical. Everything you will see runs from one Docker command on the official challenge data.</aside>
+  <p class="lead rise" style="--i:2; width:1500px;">An AI-powered full-stack platform that monitors merchants’ payment activity, detects operational anomalies, explains them in plain words and tells SATIM operators what to do first.</p>
+  <div class="grid4 rise" style="--i:3; width:1664px;">
+    <div class="tile stat"><span class="v green">26</span><span class="k">anomaly-detection models benchmarked</span></div>
+    <div class="tile stat"><span class="v green">0.97</span><span class="k">F1 with labels hidden (merchant-grouped CV)</span></div>
+    <div class="tile stat"><span class="v green">24 + 1</span><span class="k">forecasters benchmarked, plus a foundation model</span></div>
+    <div class="tile stat"><span class="v green">1</span><span class="k">command runs the whole platform on the official data</span></div>
+  </div>
+  <p class="small fadein" style="--i:5;">ENSIA, Algiers · 28 November 2026</p>
+  <aside>Good morning. We are presenting SATIM Monitor, our answer to the Payment Anomaly Intelligence challenge. It is a full-stack platform: it monitors every merchant's payment activity, detects operational anomalies with an AI engine running in the backend, explains each one in plain words and tells operators what to do first. Four numbers frame what you will see: we benchmarked 26 anomaly-detection models and the one we chose reaches 0.97 F1 with labels hidden; we benchmarked 24 forecasters plus a foundation model; and everything runs with one command on the official data.</aside>
 </section>
 
 <!-- 2 · Problem -->
@@ -173,15 +194,141 @@ aside { display: none; }
       <p class="lead rise" style="--i:3;">Every score decomposes <b>exactly</b> into each detector’s share.</p>
     </div>
     <div style="display:flex; flex-direction:column; gap:22px; width:840px;">
-      <p class="lab">F1 on the labelled incidents</p>
-      <div class="track"><div class="labels"><p style="font-size:28px; font-weight:700;">SATIM Monitor engine (held out)</p><p style="font-size:28px; font-weight:800;" class="green">0.97</p></div><div class="bar" style="height:28px; width:815px; background:#7ed321; --i:1;"></div></div>
-      <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">Isolation Forest alone</p><p style="font-size:28px; font-weight:700;">0.61</p></div><div class="bar" style="height:28px; width:513px; background:#5a5a57; --i:2;"></div></div>
-      <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">Supervised LightGBM</p><p style="font-size:28px; font-weight:700;">0.44</p></div><div class="bar" style="height:28px; width:370px; background:#5a5a57; --i:3;"></div></div>
-      <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">3σ rule</p><p style="font-size:28px; font-weight:700;">0.31</p></div><div class="bar" style="height:28px; width:260px; background:#5a5a57; --i:4;"></div></div>
+      <p class="lab">F1 with labels hidden (merchant-grouped CV)</p>
+      <div class="track"><div class="labels"><p style="font-size:28px; font-weight:700;">SATIM Monitor engine</p><p style="font-size:28px; font-weight:800;" class="green">0.97</p></div><div class="bar" style="height:28px; width:815px; background:#7ed321; --i:1;"></div></div>
+      <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">Supervised LightGBM</p><p style="font-size:28px; font-weight:700;">0.61</p></div><div class="bar" style="height:28px; width:512px; background:#5a5a57; --i:2;"></div></div>
+      <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">Isolation Forest alone</p><p style="font-size:28px; font-weight:700;">0.58</p></div><div class="bar" style="height:28px; width:487px; background:#5a5a57; --i:3;"></div></div>
+      <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">Per-merchant k-sigma rule</p><p style="font-size:28px; font-weight:700;">0.22</p></div><div class="bar" style="height:28px; width:185px; background:#5a5a57; --i:4;"></div></div>
     </div>
   </div>
   <div class="foot"><span>SATIM Monitor</span><span class="pg"></span></div>
-  <aside>With seven labelled incidents, a supervised model memorises rather than learns: merchant-grouped LightGBM reaches only 0.44 F1. So the engine is statistical and label-free. Each day is compared with the merchant’s own last normal days, adjusted for weekday and holidays; evidence is pooled over a few days so moderate but persistent drops are not missed, and an Isolation Forest and a deep ensemble add supporting evidence. Labels are used for one thing only, choosing the threshold, and tests prove the scores are identical with or without labels. On hidden merchants it reaches 0.97 F1, against 0.61 for Isolation Forest alone and 0.31 for a 3-sigma rule. And every score decomposes exactly into each detector’s contribution.</aside>
+  <aside>With seven labelled incidents, a supervised model memorises rather than learns: LightGBM scores 0.99 F1 on the merchants it trained on but only 0.61 on hidden ones. So the engine is statistical and label-free. Each day is compared with the merchant’s own last normal days, adjusted for weekday and holidays; evidence is pooled over a few days so moderate but persistent drops are not missed, and an Isolation Forest and a deep ensemble add supporting evidence. Labels are used for one thing only, choosing the threshold, and tests prove the scores are identical with or without labels. On hidden merchants it reaches 0.97 F1, against 0.58 for an Isolation Forest alone and 0.22 for a per-merchant k-sigma rule. And every score decomposes exactly into each detector’s contribution. The next two slides show the full benchmark and every metric.</aside>
+</section>
+
+<!-- 6b · Anomaly benchmark -->
+<section class="slide alt">
+  <div class="head rise"><p class="eyebrow">Anomaly detection · model selection</p><h2>26 models benchmarked under one protocol</h2></div>
+  <div class="row" style="gap:56px; align-items:flex-start;">
+    <div class="rise" style="width:420px; display:flex; flex-direction:column; --i:1;">
+      <p class="lab" style="margin-bottom:8px;">Families</p>
+      <div class="fam"><p>Statistical</p><b>4</b></div>
+      <div class="fam"><p>Classical one-class</p><b>8</b></div>
+      <div class="fam"><p>Deep one-class</p><b>6</b></div>
+      <div class="fam"><p>Supervised</p><b>8</b></div>
+      <p class="small" style="margin-top:20px;">Every model scored with labels of the test merchants hidden (merchant-grouped cross-validation, 1,890 labelled days). A big gap between train and held-out F1 means memorising.</p>
+    </div>
+    <table class="tbl rise" style="--i:2; flex:1;">
+      <tr><th>Model</th><th>Family</th><th class="n">Train F1</th><th class="n">Held-out F1</th><th class="n">PR-AUC</th></tr>
+      <tr class="pick"><td>Hybrid engine + deep consensus ✓</td><td>Statistical + deep</td><td class="n">0.98</td><td class="n">0.97</td><td class="n">0.93</td></tr>
+      <tr><td>Statistical evidence engine</td><td>Statistical</td><td class="n">0.97</td><td class="n">0.95</td><td class="n">0.91</td></tr>
+      <tr><td>AutoEncoder</td><td>Deep one-class</td><td class="n">0.88</td><td class="n">0.82</td><td class="n">0.81</td></tr>
+      <tr><td>k-nearest neighbours</td><td>Classical one-class</td><td class="n">0.86</td><td class="n">0.77</td><td class="n">0.86</td></tr>
+      <tr><td>Robust Mahalanobis (MCD)</td><td>Classical one-class</td><td class="n">0.75</td><td class="n">0.75</td><td class="n">0.75</td></tr>
+      <tr><td>Transformer AutoEncoder</td><td>Deep one-class</td><td class="n">0.73</td><td class="n">0.72</td><td class="n">0.70</td></tr>
+      <tr><td>HBOS</td><td>Classical one-class</td><td class="n">0.79</td><td class="n">0.69</td><td class="n">0.78</td></tr>
+      <tr><td>LightGBM</td><td>Supervised</td><td class="n">0.99</td><td class="n">0.61</td><td class="n">0.54</td></tr>
+      <tr><td>Isolation Forest</td><td>Classical one-class</td><td class="n">0.63</td><td class="n">0.58</td><td class="n">0.73</td></tr>
+      <tr><td>Variational AutoEncoder</td><td>Deep one-class</td><td class="n">0.94</td><td class="n">0.58</td><td class="n">0.90</td></tr>
+      <tr><td>One-class SVM</td><td>Classical one-class</td><td class="n">0.94</td><td class="n">0.54</td><td class="n">0.81</td></tr>
+      <tr><td>Deep SAD</td><td>Supervised</td><td class="n">0.99</td><td class="n">0.32</td><td class="n">0.56</td></tr>
+      <tr><td>Per-merchant k-sigma rule</td><td>Statistical</td><td class="n">0.26</td><td class="n">0.22</td><td class="n">0.22</td></tr>
+    </table>
+  </div>
+  <div class="foot"><span>SATIM Monitor · 13 of 26 shown; full table in notebooks/01_anomaly_detection_benchmark.ipynb</span><span class="pg"></span></div>
+  <aside>We did not pick a model by taste: we implemented and benchmarked 26 detectors in four families. Statistical rules, including ours; eight classical one-class detectors such as Isolation Forest, k-nearest neighbours, one-class SVM, HBOS and ECOD; six deep one-class models, autoencoders, a VAE, an LSTM and a Transformer autoencoder, Deep SVDD and a normalising flow; and eight supervised models from logistic regression to LightGBM, XGBoost, DevNet and Deep SAD. Every one was scored the same way, with the labels of the test merchants hidden. Look at the supervised rows: 0.99 F1 on training merchants, 0.61 or less on hidden ones. That gap is memorisation. Our hybrid engine keeps 0.97 held out. The five deep and distance models that worked best became the consensus inside the engine.</aside>
+</section>
+
+<!-- 6c · Chosen engine, all metrics -->
+<section class="slide">
+  <div class="head rise"><p class="eyebrow">Anomaly detection · the chosen model</p><h2>Hybrid engine: every metric, labels hidden</h2></div>
+  <div class="row" style="gap:56px; align-items:flex-start;">
+    <div class="rise" style="width:560px; display:flex; flex-direction:column; gap:18px; --i:1;">
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>1 · Own normal</b> <span style="color:var(--soft);">· last 28 normal days × weekday × holiday</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>2 · Statistical tests</b> <span style="color:var(--soft);">· counts, rejections, amounts, channels, drift; 1–4-day windows</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>3 · Network scan</b> <span style="color:var(--soft);">· channel × hour incidents across merchants</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>4 · Deep consensus</b> <span style="color:var(--soft);">· AE, VAE, Transformer-AE, k-NN, MCD on normal days</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>5 · Score 0–100</b> <span style="color:var(--soft);">· opens at 55, extends at 42; criticality 90 / 78</span></p></div>
+    </div>
+    <table class="tbl rise" style="--i:2; flex:1;">
+      <tr><th>Metric</th><th class="n">Value</th><th>What it means</th></tr>
+      <tr class="pick"><td>F1</td><td class="n">0.968</td><td class="m">balance of precision and recall</td></tr>
+      <tr><td>Precision</td><td class="n">0.968</td><td class="m">flagged days that are real</td></tr>
+      <tr><td>Recall</td><td class="n">0.968</td><td class="m">anomalous days caught (30 of 31)</td></tr>
+      <tr><td>False-positive rate</td><td class="n">0.05 %</td><td class="m">normal days wrongly flagged (1 of 1,859)</td></tr>
+      <tr><td>PR-AUC</td><td class="n">0.927</td><td class="m">ranking quality at every threshold</td></tr>
+      <tr><td>ROC-AUC</td><td class="n">0.990</td><td class="m">separation of normal and anomalous days</td></tr>
+      <tr><td>Balanced accuracy</td><td class="n">0.984</td><td class="m">accuracy weighted for the rare class</td></tr>
+      <tr><td>Episode precision</td><td class="n">1.00</td><td class="m">flagged incidents that are real (cap: 0.40)</td></tr>
+      <tr><td>Episode recall</td><td class="n">1.00</td><td class="m">labelled incidents found (7 of 7)</td></tr>
+      <tr><td>Detection delay</td><td class="n">0 days</td><td class="m">lag before an incident is flagged</td></tr>
+      <tr><td>F1 per fold</td><td class="n">0.98 ± 0.03</td><td class="m">stability across the 5 folds</td></tr>
+      <tr><td>Leave-one-merchant-out F1</td><td class="n">0.97</td><td class="m">95 % interval 0.90–1.00 (35 folds)</td></tr>
+    </table>
+  </div>
+  <div class="foot"><span>SATIM Monitor · stratified 5-fold merchant cross-validation; fixed 70/30 split: F1 0.89</span><span class="pg"></span></div>
+  <aside>The chosen model is a hybrid evidence engine, in five steps. Each merchant-day is compared with the merchant's own normal: the median of its last 28 normal days, adjusted for weekday and holidays. Statistical tests measure how surprising each indicator is, on one day and over two to four days. A network scan finds incidents shared across merchants by channel and hour. Five one-class models trained only on normal days add a consensus. The evidence becomes a 0 to 100 score; an incident opens at 55 and extends at 42. On the right, every metric we report, all measured with labels hidden: F1, precision and recall 0.97, a false-positive rate of 0.05 percent, PR-AUC 0.93, ROC-AUC 0.99, and at incident level 7 out of 7 found with episode precision 1.0, far above the 0.40 cap in the rules. Accuracy is 99.9 percent but meaningless here because 98 percent of days are normal.</aside>
+</section>
+
+<!-- 6d · Forecast benchmark -->
+<section class="slide alt">
+  <div class="head rise"><p class="eyebrow">Forecasting · model selection</p><h2>24 forecasters + 1 foundation model benchmarked</h2></div>
+  <div class="row" style="gap:56px; align-items:flex-start;">
+    <div class="rise" style="width:420px; display:flex; flex-direction:column; --i:1;">
+      <p class="lab" style="margin-bottom:8px;">Families</p>
+      <div class="fam"><p>Baselines</p><b>5</b></div>
+      <div class="fam"><p>Statistical</p><b>3</b></div>
+      <div class="fam"><p>Global machine learning</p><b>10</b></div>
+      <div class="fam"><p>Deep learning</p><b>6</b></div>
+      <div class="fam"><p>Foundation model</p><b>1</b></div>
+      <p class="small" style="margin-top:20px;">Rolling-origin backtest, 7 days ahead, normal days only. Chosen on training; test shown for honesty.</p>
+    </div>
+    <table class="tbl rise" style="--i:2; flex:1;">
+      <tr><th>Model</th><th>Family</th><th class="n">Train WAPE<br>transactions</th><th class="n">Test WAPE<br>transactions</th><th class="n">Test WAPE<br>value</th></tr>
+      <tr class="pick"><td>Transformer + Timestral-209M ✓</td><td>Deep + foundation</td><td class="n">0.223</td><td class="n">0.246</td><td class="n">0.297</td></tr>
+      <tr><td>Transformer</td><td>Deep learning</td><td class="n">0.224</td><td class="n">0.245</td><td class="n">0.305</td></tr>
+      <tr><td>GRU</td><td>Deep learning</td><td class="n">0.223</td><td class="n">0.243</td><td class="n">0.306</td></tr>
+      <tr><td>LSTM</td><td>Deep learning</td><td class="n">0.228</td><td class="n">0.246</td><td class="n">0.302</td></tr>
+      <tr><td>DeepAR</td><td>Deep learning</td><td class="n">0.230</td><td class="n">0.247</td><td class="n">0.299</td></tr>
+      <tr><td>Ridge</td><td>Global ML</td><td class="n">0.230</td><td class="n">0.245</td><td class="n">0.301</td></tr>
+      <tr><td>N-BEATS</td><td>Deep learning</td><td class="n">0.230</td><td class="n">0.252</td><td class="n">0.322</td></tr>
+      <tr><td>LightGBM quantile</td><td>Global ML</td><td class="n">0.230</td><td class="n">0.259</td><td class="n">0.320</td></tr>
+      <tr><td>XGBoost</td><td>Global ML</td><td class="n">0.229</td><td class="n">0.258</td><td class="n">0.323</td></tr>
+      <tr><td>Holt-Winters ETS</td><td>Statistical</td><td class="n">0.242</td><td class="n">0.252</td><td class="n">0.314</td></tr>
+      <tr><td>SARIMA</td><td>Statistical</td><td class="n">0.234</td><td class="n">0.259</td><td class="n">0.431</td></tr>
+      <tr><td>28-day median</td><td>Baseline</td><td class="n">0.232</td><td class="n">0.255</td><td class="n">0.302</td></tr>
+      <tr><td>Same weekday last week</td><td>Baseline</td><td class="n">0.311</td><td class="n">0.333</td><td class="n">0.414</td></tr>
+    </table>
+  </div>
+  <div class="foot"><span>SATIM Monitor · WAPE = total absolute error ÷ total actual; lower is better · notebooks 02 and 04</span><span class="pg"></span></div>
+  <aside>For the seven-day forecast we benchmarked 24 forecasters in four families, plus a pre-trained time-series foundation model, Timestral-209M. Baselines such as same weekday last week; per-merchant statistical models, Holt-Winters, Theta and SARIMA; ten global machine-learning models, from Ridge to XGBoost and four LightGBM variants; and six deep networks, N-BEATS, LSTM, GRU, TCN, a Transformer and DeepAR. All were evaluated the same way: a rolling-origin backtest, seven days ahead, trained on normal days only. The metric is WAPE, the total error as a share of total volume. We chose on the training period only, by error relative to the seasonal-naive baseline on both targets, with a parsimony rule. The average of the Transformer and Timestral won. On the test period it stays among the best and cuts the error of same weekday last week by about a quarter. GRU is very slightly better on test transactions, which we report rather than hide.</aside>
+</section>
+
+<!-- 6e · Chosen forecaster, all metrics -->
+<section class="slide">
+  <div class="head rise"><p class="eyebrow">Forecasting · the chosen model</p><h2>Transformer + Timestral-209M: every metric</h2></div>
+  <div class="row" style="gap:56px; align-items:flex-start;">
+    <div class="rise" style="width:560px; display:flex; flex-direction:column; gap:18px; --i:1;">
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>Average of 2 models</b> <span style="color:var(--soft);">· a global multi-quantile Transformer over the last 28 days + calendar, and Timestral-209M zero-shot</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>12 inputs</b> <span style="color:var(--soft);">· weekday, weekend, holiday, last week, 7-day mean, 28-day median, trend, zero days, age, category, rejection rate</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>Calibrated range</b> <span style="color:var(--soft);">· split-conformal, so the 80 % band covers about 80 % of days</span></p></div>
+      <div class="tile" style="padding:18px 24px;"><p style="font-size:23px;"><b>Explained</b> <span style="color:var(--soft);">· LightGBM TreeSHAP gives the drivers of every predicted day</span></p></div>
+    </div>
+    <table class="tbl rise" style="--i:2; flex:1;">
+      <tr><th>Metric (test, 25 Oct – 13 Nov)</th><th class="n">Transactions</th><th class="n">Accepted value</th></tr>
+      <tr class="pick"><td>WAPE</td><td class="n">0.246</td><td class="n">0.297</td></tr>
+      <tr><td>WAPE, same weekday last week</td><td class="n">0.333</td><td class="n">0.414</td></tr>
+      <tr><td>Improvement over that baseline</td><td class="n">26 %</td><td class="n">28 %</td></tr>
+      <tr><td>MAE per merchant-day</td><td class="n">3.1 tx</td><td class="n">49,954 DZD</td></tr>
+      <tr><td>80 % range coverage, raw</td><td class="n">78.5 %</td><td class="n">80.4 %</td></tr>
+      <tr><td>80 % range coverage, calibrated</td><td class="n">79.7 %</td><td class="n">78.8 %</td></tr>
+      <tr><td>Whole-network WAPE</td><td class="n">0.065</td><td class="n">0.128</td></tr>
+      <tr><td>WAPE on unseen merchants (CV)</td><td class="n">0.231</td><td class="n">0.305</td></tr>
+      <tr><td>Stability across origins (std)</td><td class="n">0.025</td><td class="n">0.019</td></tr>
+      <tr><td>Training backtest WAPE</td><td class="n">0.223</td><td class="n">0.298</td></tr>
+    </table>
+  </div>
+  <div class="foot"><span>SATIM Monitor · test origins 24 Oct, 31 Oct, 6 Nov; conformal margin fitted on calibration origins only</span><span class="pg"></span></div>
+  <aside>The served forecaster averages two models: a global multi-quantile Transformer reading the last 28 days with calendar inputs, and Timestral-209M used zero-shot. Twelve inputs feed it, from weekday and holidays to the merchant's recent level and rejection rate. The range is calibrated with split-conformal prediction so the 80 percent band really covers about 80 percent of days, and a LightGBM model gives the drivers of every prediction with TreeSHAP. On the test period, per merchant it is off by about a quarter of the volume for transactions, which is expected around ten transactions a day, and 26 to 28 percent better than same weekday last week; for the whole network the error is 6.5 percent. Coverage of the 80 percent band is 79.7 percent, error on merchants never seen in training is 0.23, and results are stable across forecast origins. Training and test errors are close, so it is not overfitting.</aside>
 </section>
 
 <!-- 7 · Real incident -->
@@ -282,15 +429,14 @@ aside { display: none; }
 
 <!-- 11 · B3 -->
 <section class="slide alt">
-  <div class="head rise"><p class="eyebrow">B3 · Value case</p><h2>About 11.9 M DZD a year saved against no monitoring</h2></div>
+  <div class="head rise"><p class="eyebrow">B3 · Value case</p><h2>About 11.5 M DZD a year saved against no monitoring</h2></div>
   <div style="display:flex; flex-direction:column; gap:30px; width:1500px;">
-    <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">No monitoring</p><p style="font-size:32px; font-weight:800;">13.12 M DZD</p></div><div class="bar" style="height:36px; width:1500px; background:#5a5a57; --i:1;"></div></div>
-    <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">3σ rule · catches 35%, 461 false alarms</p><p style="font-size:32px; font-weight:800;">9.69 M DZD</p></div><div class="bar" style="height:36px; width:1108px; background:#5a5a57; --i:2;"></div></div>
-    <div class="track"><div class="labels"><p style="font-size:28px; font-weight:700;">SATIM Monitor · catches all labelled incidents, 16 false alarms</p><p style="font-size:32px; font-weight:800;" class="green">1.24 M DZD</p></div><div class="bar" style="height:36px; width:142px; background:#7ed321; --i:3;"></div></div>
+    <div class="track"><div class="labels"><p style="font-size:28px; color:var(--soft);">No monitoring · every incident runs 7 days</p><p style="font-size:32px; font-weight:800;">13.12 M DZD</p></div><div class="bar" style="height:36px; width:1500px; background:#5a5a57; --i:1;"></div></div>
+    <div class="track"><div class="labels"><p style="font-size:28px; font-weight:700;">SATIM Monitor · catches 96.8 % with labels hidden, about 16 false alarms</p><p style="font-size:32px; font-weight:800;" class="green">1.63 M DZD</p></div><div class="bar" style="height:36px; width:186px; background:#7ed321; --i:2;"></div></div>
   </div>
   <p class="lead rise" style="--i:4; width:1600px;">Yearly cost = revenue lost while incidents last + merchants lost after a missed incident + analyst time per alert. Measured: 493 incidents a year, 123,000 DZD at stake per incident-day. Assumed and adjustable on the Value case page: 1% revenue rate, 3% churn risk.</p>
   <div class="foot"><span>SATIM Monitor</span><span class="pg"></span></div>
-  <aside>Business deliverable B3. We compare the yearly cost of three ways of working with one formula: revenue lost while incidents last, merchants lost after a missed incident, and analyst time for every alert, true or false. Incident volume and money at stake are measured; the revenue rate and churn risk are stated assumptions, adjustable live on the Value case page. Without monitoring the cost is about 13 million dinars a year; a 3-sigma rule brings it to 9.7 million but raises 461 false alarms; the engine brings it to 1.24 million. With held-out accuracy the saving is still 11.5 million, and halving every uncertain assumption keeps it clearly positive. The two figures to confirm with SATIM are the revenue rate and churn.</aside>
+  <aside>Business deliverable B3. We compare the yearly cost of two ways of working with one formula: revenue lost while incidents last, merchants lost after a missed incident, and analyst time for every alert, true or false. Incident volume and money at stake are measured, and the engine's detection rate is the one measured with labels hidden, 96.8 percent; the revenue rate and churn risk are stated assumptions, adjustable live on the Value case page. Without monitoring the cost is about 13.1 million dinars a year; with SATIM Monitor 1.6 million, so about 11.5 million saved, and halving every uncertain assumption keeps it clearly positive. The two figures to confirm with SATIM are the revenue rate and churn.</aside>
 </section>
 
 <!-- 12 · Features -->
@@ -308,18 +454,22 @@ aside { display: none; }
   <aside>Beyond detection, six features operators use daily. The triage queue ranks every incident and gives first steps; it can be replayed at any past date. Email alerts reach administrators for critical episodes only, once each. The forecast gives a seven-day range per merchant and explains it. Profiling groups merchants by the shape of their activity. The PDF report exports the overview with the same filters. And the assistant answers questions in English, French or Darija, through a read-only database login that cannot see card data. The demo uses a hosted model; the product will run a local open-source LLM at SATIM so no data leaves its infrastructure.</aside>
 </section>
 
-<!-- 13 · Engineering -->
+<!-- 13 · Nine AI features -->
 <section class="slide alt">
-  <div class="head rise"><p class="eyebrow">Built to be trusted</p><h2>Reproducible, private, tested</h2></div>
-  <div class="grid4">
-    <div class="card rise" style="--i:1;"><p class="lab">Reproducible</p><p class="num" style="font-size:64px;">1</p><p>command starts the whole stack; every dependency and image is pinned.</p></div>
-    <div class="card rise" style="--i:2;"><p class="lab">Private</p><p class="num" style="font-size:64px;">0</p><p>card identifiers in any screen, report, email or answer; checked by tests.</p></div>
-    <div class="card rise" style="--i:3;"><p class="lab">Tested</p><p class="num" style="font-size:64px;">240+</p><p>automated tests, run against a real disposable PostgreSQL database.</p></div>
-    <div class="card rise" style="--i:4;"><p class="lab">Traceable</p><p class="num" style="font-size:64px;">27</p><p>decisions in a timestamped log, each linked to the commit that made it.</p></div>
+  <div class="head rise"><p class="eyebrow">What we built</p><h2>Nine AI features, one integrated platform</h2></div>
+  <div class="grid3" style="gap:22px;">
+    <div class="tile rise" style="--i:1;"><p class="green" style="font-weight:800;">1 · Anomaly detection engine</p><p class="small">Hybrid statistical + deep ensemble, held-out F1 0.968</p></div>
+    <div class="tile rise" style="--i:2;"><p class="green" style="font-weight:800;">2 · Explainable AI</p><p class="small">Evidence and plain-language reasons behind every flag</p></div>
+    <div class="tile rise" style="--i:3;"><p class="green" style="font-weight:800;">3 · Root cause &amp; recommended action</p><p class="small">Merchant or network cause by channel and hour, owner team and first action</p></div>
+    <div class="tile rise" style="--i:4;"><p class="green" style="font-weight:800;">4 · Network incident detection</p><p class="small">Many merchants hit together, flagged as one network-side incident</p></div>
+    <div class="tile rise" style="--i:5;"><p class="green" style="font-weight:800;">5 · Triage prioritisation</p><p class="small">One ranked queue by impact, urgency, confidence and breadth</p></div>
+    <div class="tile rise" style="--i:6;"><p class="green" style="font-weight:800;">6 · Anomaly typing</p><p class="small">Each incident mapped to one of the five official types</p></div>
+    <div class="tile rise" style="--i:7;"><p class="green" style="font-weight:800;">7 · 7-day forecast</p><p class="small">P10–P90 range per merchant, Transformer + Timestral</p></div>
+    <div class="tile rise" style="--i:8;"><p class="green" style="font-weight:800;">8 · Ask the dashboard</p><p class="small">Questions in English, French or Darija over read-only views</p></div>
+    <div class="tile rise" style="--i:9;"><p class="green" style="font-weight:800;">9 · Merchant profiling</p><p class="small">Merchants grouped by the shape of their activity (DTW)</p></div>
   </div>
-  <p class="lead rise" style="--i:5;">Every figure on every screen, report and alert is computed once, in the backend, from the cleaned data, so they always agree.</p>
   <div class="foot"><span>SATIM Monitor</span><span class="pg"></span></div>
-  <aside>Four guarantees. Reproducible: one Docker command, everything pinned to exact versions. Private by construction: card identifiers are dropped or hashed at ingestion and tests scan every output for them. Tested: more than 240 automated tests, including integration tests against a real PostgreSQL. Traceable: 27 decisions in a timestamped log, each pointing to its commit, plus four business documents pointing to the exact screen or parameter they shaped. And one source of truth: every number is computed in the backend, so the console, the report and the alerts never disagree.</aside>
+  <aside>Nine AI features, from the most important down. First, the detection engine: a statistical evidence engine combined with a deep ensemble, held-out F1 0.968. Second, every flag is explained with its evidence in plain language. Third, root cause and recommended action: the platform tells whether the problem is on the merchant or the network side, which channel and hours are affected, which team owns it and what to do first. Fourth, network incidents: when many merchants are hit at once, they become one incident. Fifth, triage ranks every incident by money at stake, urgency, confidence and breadth. Sixth, typing maps each incident to one of the five official types. Then the seven-day forecast with an uncertainty range, the dashboard assistant in three languages, and merchant profiling by activity shape.</aside>
 </section>
 
 <!-- 14 · Close -->
