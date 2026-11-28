@@ -1,0 +1,106 @@
+\input{common}
+\hypersetup{pdftitle={B5 - Business justification of the extensions}}
+\begin{document}
+
+\deliverable{D5}{Business Justification of the Extensions}{Why each value-add extension is
+worth building for SATIM, what decision it speeds up, and where it lives in the product.
+\emph{Required by D5} alongside B1--B4.}
+
+\section{Principle}
+
+Detection alone tells SATIM \emph{that} something is wrong. The extensions answer the next
+questions an operator asks: \emph{what first, why, what next, and who must know}. Each one
+was kept only if it shortens the path from a payment problem to an action, and only if it
+runs on the platform's own backend computations (no mock-ups) under the privacy and wording
+rules. Figures below come from the official data and the B3 value case.
+
+\section{Extensions and their value}
+
+\small
+\begin{longtable}{@{}L{2.8cm}L{4.2cm}L{4.9cm}L{3.8cm}@{}}
+\toprule
+\textbf{Extension} & \textbf{SATIM problem it solves} & \textbf{Business value} &
+\textbf{Where in the product} \\
+\midrule\endhead
+\bottomrule\endfoot
+\textbf{E3 Triage queue} (``What first'') & Dozens of flags on a bad day; analysts don't
+know where to start, and network incidents appear as many separate tickets. & One strictly
+ranked list (impact 35\,\%, urgency 25\,\%, confidence 20\,\%, breadth 10\,\%,
+actionability 10\,\%) with owner and first steps. On 5 Nov, 25 merchants became \textbf{one}
+incident for the gateway team. Replayable at any past date for audits. & \screen{Triage
+queue}; \emph{Needs attention} on the overview; \src{ml/extensions/triage.py},
+\texttt{/triage} \\
+\textbf{E4 Root cause and bank briefs} & Is it the merchant or the network? Acquiring banks
+need a concise, factual status. & Channel $\times$ hour and category $\times$ day maps locate
+shared causes (88\,\% e-commerce rejections 09:00--20:59 on 5 Nov). The one-page merchant
+brief (KPIs, episodes, outlook) is ready to send to a bank, with no card data. &
+\screen{Network incidents}; \screen{Merchant brief}; \texttt{/network/incidents},
+\texttt{/ops/root-cause}, \texttt{/merchants/\{id\}/brief} \\
+\textbf{E1 Forecast} (``Look ahead'') & Capacity peaks and expected drops are discovered
+after the fact. & 7-day forecast per merchant and network with an 80\,\% range;
+WAPE 0.25 against 0.33 for the seasonal baseline, interval coverage calibrated to 0.80.
+Drivers explained in plain words, so a planner trusts it. & \screen{Forecast};
+\texttt{/forecast} \\
+\textbf{Critical email alerts} & A critical outage found the next morning costs a full day
+of revenue. & A miss costs about \textbf{21$\times$} a false alarm (B1), so critical episodes
+reach administrators by email the day they are scored, once each, one summary when many
+arrive together. Lower levels never interrupt anyone, which prevents alert fatigue. &
+\screen{Alerts}; \src{alerts.py}; detection worker \\
+\textbf{E2 Dashboard assistant} (``Ask the dashboard'') & Managers need quick answers
+without learning filters or SQL, in French, English or Darija. & Read-only answers with the
+supporting query, honest refusals on out-of-scope or accusatory questions, through a login
+that can only read approved views (no card data). \textbf{Production target: a local
+open-source LLM hosted at SATIM}, so no question or result leaves SATIM's infrastructure
+(Algerian data residency and banking secrecy); the prototype uses a hosted model and is
+disabled by default. & Header \emph{Ask the dashboard}; \texttt{/assistant/*};
+\src{assistant_policy.py} \\
+\textbf{PDF report} & Weekly reviews and bank meetings need a shareable, consistent document.
+& One click from the overview, same filters (several values each) and same backend figures
+as the screens, in SATIM's visual identity: no copy-paste errors. & \emph{Export report};
+\texttt{/reports/dashboard.pdf} \\
+\textbf{Value case calculator} & Management must decide whether monitoring is worth its
+cost. & Yearly cost with and without the platform (13.1\,M $\rightarrow$ 1.2\,M DZD at stated
+assumptions), adjustable live, with a sensitivity chart (B3). & \screen{Value case};
+\texttt{/ops/value-case} \\
+\textbf{Merchant profiling} & Merchants are monitored one by one; similar behaviours are not
+grouped. & DTW clustering groups merchants by the shape of their activity, so relationship
+managers compare a merchant with its true peers and spot outliers early. &
+\screen{Merchant profiling}; \texttt{/profiling/*} \\
+\textbf{Streaming simulation} & The jury and SATIM must see detection work on live data, not
+only on stored results. & Replays the test transactions through the real CDC pipeline and
+detector in a disposable stack: proof that the platform works end to end in real time. &
+\src{backend/scripts/simulate_stream.py}; \texttt{docs/simulation.md} \\
+\end{longtable}
+\normalsize
+
+\section{Why these, and not others}
+
+\begin{itemize}
+  \item \textbf{Ordered by decision speed.} Triage and alerts act within the day; root cause
+        and briefs within the incident; forecast and profiling within the week; value case
+        and report for management.
+  \item \textbf{No new risk.} Every extension reads the same backend figures, exposes no card
+        identifier, and uses operational wording only (tested).
+  \item \textbf{Rejected:} an email for every anomaly (alert fatigue, see B1), per-merchant
+        forecasting models (series too short), and free-text explanations written by an LLM
+        (numbers could not be guaranteed, see B4).
+\end{itemize}
+
+\begin{traceability}
+Priority order of incidents & \screen{Triage queue} rank & \src{ml/extensions/triage.py:22}
+(\texttt{PRIORITY\_WEIGHTS}), \src{ml/extensions/triage.py:23} (\texttt{ACTIONABILITY}) \\
+Only critical episodes interrupt people & Alert emails; \screen{Alerts} page &
+\src{alerts.py} (\texttt{critical\_episodes}: \texttt{criticality='critical'}) \\
+Network incidents merged into one case & \screen{Network incidents}; triage &
+\src{ml/extensions/triage.py} (\texttt{build\_incidents}) \\
+Assistant stays inside SATIM's data rules & Refusals; read-only views; disabled by default
+& \src{assistant_policy.py}; \src{assistant_db.py} (privilege check); \texttt{ASSISTANT\_ENABLED}
+\\
+Report and screens share one source of figures & PDF report & \src{reports.py}
+(\texttt{collect} uses the dashboard services) \\
+Value case drives the pitch & \screen{Value case} & \src{operations.py}
+(\texttt{value\_case}); \src{frontend/src/pages/value-case.tsx} \\
+\end{traceability}
+\small\emph{Unprefixed Python paths are under \texttt{backend/src/technocraft\_backend/}.}
+
+\end{document}

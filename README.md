@@ -11,7 +11,7 @@ PDF report, value case, dashboard assistant).
 - **`data/`**: official CSVs; only training transactions and labels are imported on first start.
 - **AI engine** (`backend/src/technocraft_backend/ml/`): statistical evidence engine + deep-ensemble consensus that detects and explains anomalies; its results are served by the anomaly endpoints.
 - **Mailpit** (local Docker): catches the critical-alert emails in a web inbox, so tests never reach real mailboxes.
-- Optional **[Ask the dashboard](docs/assistant.md)** assistant: read-only PostgreSQL Q&A using LangChain and Gemini (disabled by default; needs a Google API key).
+- Optional **[Ask the dashboard](docs/assistant.md)** assistant: read-only PostgreSQL Q&A using LangChain (disabled by default). The prototype uses Gemini (needs a Google API key); the production target is a local open-source LLM hosted at SATIM.
 
 Everything runs locally with one command. No cloud account, external identity service or remote database is needed (the optional assistant calls Gemini, and real email delivery needs an SMTP server).
 
@@ -307,7 +307,7 @@ Filters, metric definitions and conventions are in [the API guide](docs/backend-
 | D2 AI engine | `backend/src/technocraft_backend/ml/`, `backend/notebooks/`, [docs/models/](docs/models/) (model report, test metrics, decision log, anomaly types) |
 | D3 Source code and predictions | This repository; `backend/outputs/y_pred_anomalies.csv` (711 rows, template order) |
 | D4 Technical documentation | [docs/architecture.md](docs/architecture.md), [docs/models/ARCHITECTURE.md](docs/models/ARCHITECTURE.md), [docs/decision-log.md](docs/decision-log.md), [docs/technical/stack-and-decision-log.pdf](docs/technical/stack-and-decision-log.pdf) |
-| D5 Business pack | [docs/business/](docs/business/) (B1 taxonomy and impact matrix, B2 users and decisions map, B3 value case, B4 explanation standard) |
+| D5 Business pack | [docs/business/](docs/business/) (B1 taxonomy and impact matrix, B2 users and decisions map, B3 value case, B4 explanation standard, B5 business justification of the extensions) |
 | D6 Final demonstration | [docs/presentation/index.html](docs/presentation/index.html) (open in a browser; F fullscreen, N speaker notes) and the live console |
 
 Feature status against the specification: [docs/FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md).

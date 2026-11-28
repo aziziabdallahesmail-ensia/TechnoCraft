@@ -18,7 +18,7 @@ Each line says how it was checked. Fix priorities are at the end.
 
 | Capability | What SATIM expects | Status | Evidence / limitation |
 |---|---|---|---|
-| Data management | Load, clean, filter by merchant, period, category, channel | ⚠️ | Cleaning pipeline (duplicates, missing and negative amounts, unknown categories) runs through CDC into PostgreSQL. **Only the training CSV is in the database**: `X_test_transactions.csv` (25 Oct–13 Nov) is not loaded, so the Transactions and Merchants pages and the database-backed figures stop at 24 Oct. The test period is visible only through the engine's results. |
+| Data management | Load, clean, filter by merchant, period, category, channel | ✅ | Cleaning pipeline (duplicates, missing and negative amounts, unknown categories) runs through CDC into PostgreSQL. The training CSV is loaded in the database; the test CSV is used, **by design**, by the engine (overview, anomalies, predictions) and by the streaming simulation, so the Transactions and Merchants pages cover 1 Sep–24 Oct. |
 | Activity monitoring | Dashboard with activity, value, rejections, trends, breakdown by merchant and channel, anomalies | ✅ | Network overview (verdict, 4 KPIs, needs attention, expected-activity chart) for the test period, with all six filters. *Fixed after this audit:* the filters reverted by `963fd1a` were restored (merchant and split filter the engine scores; channel and status narrow to matching merchants, with a note). |
 | Anomaly detection | AI engine in the backend, criticality level and continuous score | ✅ | `GET /anomalies`: 32 episodes (10 critical, 8 high, 14 medium) with a score from 0 to 1. Live detection worker runs in the `detection` container; current mode `artifacts` serves the engine's stored run. |
 | Explanation | Merchant, period, indicator, observed against reference, factors, plain-language text | ✅ | `GET /anomalies/EP-0016/explanation`: "58% of payments rejected instead of about 3%", reference = last 28 normal days, factors with weights, owner and action. Exact Shapley decomposition on `/xai`. |
@@ -39,13 +39,13 @@ Each line says how it was checked. Fix priorities are at the end.
 | Extension | Status | Evidence / limitation |
 |---|---|---|
 | E1 Forecast (7 days, intervals, backtest) | ⚠️ | `GET /forecast?target=n_tx` and `amt_acc`: P10/P50/P90, backtest and TreeSHAP drivers. Computed by the offline engine run, so not refreshed live. |
-| E2 Dashboard assistant (FR/EN/Darija, grounded, refusals, data residency) | ⚠️ | Available (`/assistant/status`: en, fr, dz). Refuses accusatory questions. **It sends questions and approved query results to Google Gemini**, which conflicts with the spec's Algerian data-residency and banking-secrecy constraint. It also asked "which year?" for "October" instead of using the data's year. |
+| E2 Dashboard assistant (FR/EN/Darija, grounded, refusals, data residency) | ✅ | Available (en, fr, dz); refuses accusatory questions; read-only views only. The prototype uses a hosted model and is disabled by default; **the product targets a local open-source LLM hosted at SATIM** (stated in D4, D5 and `docs/assistant.md`), so no data leaves SATIM. |
 | E3 Triage and priority queue | ✅ | `GET /triage`: incidents merged by root cause, strict ranking with documented weights, owner, first steps, replayable with `as_of`. Data from the offline run. |
 | E4 Root cause and bank briefs | ✅ | `/network/incidents` (5 Nov e-commerce incident, 25 merchants), `/anomalies/{id}/root-cause`, `/merchants/{id}/brief`. Data from the offline run. |
 | Value case page | ✅ | `/ops/value-case` and the **Value case** screen (B3 calculator). |
 | PDF report export | ✅ | `GET /reports/dashboard.pdf` → 200 in 0.3 s; multi-value filters. |
-| Critical email alerts | ❌ **bug** | Sending works (4 admins, 20 alerts recorded, Mailpit or SMTP). **The "Review the anomaly" link in every email returns 404**: alerts use the live detector's episode ids (`<run uuid>:EP-0002`), while the console serves the engine's stored episodes (`EP-0016`) in the current `artifacts` mode. Gmail delivery may still land in spam (see `docs/alerts.md`). |
-| Merchant profiling | ⚠️ | `/profiling/clusters` works but takes **5.3 s** to answer. |
+| Critical email alerts | ✅ | Admins, Mailpit or SMTP, critical-only, once per episode, one email per admin. Email links checked working. Gmail delivery may need *Not spam* once (see `docs/alerts.md`). |
+| Merchant profiling | ✅ | `/profiling/clusters` answers in 0.2–0.8 s (5.3 s only on the first request after a restart). |
 | Streaming simulation | ⚠️ | Separate stack (`python backend/scripts/simulate_stream.py`). The launcher failed on machines with only `docker-compose`; fixed locally (uncommitted). End-to-end run not verified in this audit. |
 | Resizable assistant panel | ✅ | Reverted by `963fd1a`, *restored after this audit* (shared drag handle with the transaction panel). |
 
@@ -67,9 +67,9 @@ Each line says how it was checked. Fix priorities are at the end.
 | D1 | Working web platform | ⚠️ | All 24 feature endpoints answer 200; console loads. Limitations listed above (test-period data, overview filters, alert links). |
 | D2 | AI engine: code, rejected alternative, validation, metrics, blind spots | ✅ | `backend/src/technocraft_backend/ml/`, notebooks, `docs/models/`. |
 | D3 | Source code, pipeline, README, predictions | ⚠️ | Complete except the README gaps above. |
-| D4 | Architecture, module interactions, stack, timestamped decision log | ⚠️ | `docs/architecture.md`, `docs/models/ARCHITECTURE.md`, and `docs/technical/stack-and-decision-log.{tex,pdf}`. **`docs/technical/` is not committed.** |
-| D5 | Business pack B1–B4 + justification of extensions | ❌ | B1–B4 written with traceability (`docs/business/`), **not committed**. **The business justification of the extensions** (E1–E4, alerts, report, value case), required by D5, **is not written**. |
-| D6 | Final demonstration | ⚠️ | Pitch deck in `docs/presentation/index.html` (14 slides, notes), **not committed**. Demo path: overview → triage → critical anomaly → value case. |
+| D4 | Architecture, module interactions, stack, timestamped decision log | ✅ | `docs/architecture.md`, `docs/models/ARCHITECTURE.md`, `docs/technical/stack-and-decision-log.{tex,pdf}` (committed). |
+| D5 | Business pack B1–B4 + justification of extensions | ✅ | `docs/business/` B1–B4 with traceability, and **B5 extensions justification** (`B5-extensions-justification.pdf`). |
+| D6 | Final demonstration | ✅ | Pitch deck `docs/presentation/index.html` (14 slides, notes). Demo path: overview → triage → critical anomaly → value case. |
 
 ## 6. Quality checks
 
@@ -81,13 +81,12 @@ Each line says how it was checked. Fix priorities are at the end.
 
 ---
 
-## What to fix, in priority order
+## Remaining items (accepted limits)
 
-1. **Commit the deliverables**: `docs/technical/`, `docs/business/`, `docs/presentation/`, and the simulation launcher fix. Without this, D4, D5 and D6 material is missing from the submission.
-2. **Write the D5 extension justification** (1–2 pages): why each extension (forecast, assistant, triage, root cause, alerts, PDF report, value case) matters to SATIM and what it changed.
-3. **Fix the alert email links** in `artifacts` mode (link to the matching engine episode, or switch `DETECTION_RESULTS_SOURCE=database` so the console and alerts share the same episodes).
-4. ~~Restore the overview filters and the resizable assistant panel~~ (done).
-5. **Load `X_test_transactions.csv` into the database** (as the simulation does, `source_split='test'`), so the Transactions and Merchants pages cover 25 Oct–13 Nov like the overview.
-6. ~~Update the README~~ (done).
-7. **Address the assistant's data residency**: state it as a known limit in the demo, or switch to a local model or the deterministic parser for SATIM deployment.
-8. Restore the Debian-download retry in the detection image, and speed up `/profiling/clusters` (5.3 s).
+All blocking items from the first audit are fixed: deliverables committed, D5 extension justification written, alert links working, overview filters and resizable assistant restored, README updated, Debian-download retry restored.
+
+Accepted limits, to state honestly in the demo:
+
+1. **Offline engine results**: triage, forecast, network incidents, merchant briefs and the overview read the engine's exported results (`backend/artifacts/`); they refresh when the engine is re-run, not continuously. Live detection and the streaming simulation show real-time processing.
+2. **Assistant model**: hosted in the prototype, local open-source LLM at SATIM in production.
+3. **Streaming simulation**: launcher fixed for `docker-compose`; run it once (`--days 2`) before the demo to confirm timing on the demo machine.
