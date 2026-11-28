@@ -33,6 +33,71 @@ def test_overview_compares_with_the_previous_period_of_equal_length():
     assert ov["kpis"]["previous"] == prev
 
 
+def test_overview_applies_merchant_and_data_split_filters():
+    scores = insights.scores()
+    merchant = scores.merchant_id.iloc[0]
+    ov = operations.overview(None, None, merchant=merchant)
+    assert [r["merchant_id"] for r in ov["map"]["rows"]] == [merchant]
+    assert ov["context"]["filters"]["merchant_id"] == merchant
+    period = ov["context"]["filters"]
+    mine = scores[
+        (scores.merchant_id == merchant)
+        & (scores.date_str >= period["start_date"])
+        & (scores.date_str <= period["end_date"])
+    ]
+    assert ov["kpis"]["current"]["transactions"] == int(mine.n_tx.sum())
+
+    start, end = date(2026, 9, 1), date(2026, 10, 31)
+    both = operations.overview(start, end)
+    for split in scores.split.unique():
+        only = operations.overview(start, end, split=split)
+        rows = operations._slice(start.isoformat(), end.isoformat(), split=split)
+        assert only["kpis"]["current"]["transactions"] == int(rows.n_tx.sum())
+        assert only["context"]["filters"]["source_split"] == split
+        assert only["kpis"]["current"]["transactions"] <= both["kpis"]["current"]["transactions"]
+
+
+def test_overview_can_be_narrowed_to_merchants_matching_a_channel_or_status():
+    everyone = operations.overview(None, None)
+    chosen = {r["merchant_id"] for r in everyone["map"]["rows"][:3]}
+    ov = operations.overview(None, None, channel="Mobile App", merchant_scope=chosen)
+    assert {r["merchant_id"] for r in ov["map"]["rows"]} == chosen
+    assert ov["transaction_scope"] == {
+        "payment_channel": "Mobile App",
+        "transaction_status": None,
+        "merchants": 3,
+    }
+    assert ov["context"]["filters"]["payment_channel"] == "Mobile App"
+    assert everyone["transaction_scope"] is None
+    none = operations.overview(None, None, status="Refunded", merchant_scope=set())
+    assert none["map"]["rows"] == [] and none["kpis"]["current"]["transactions"] == 0
+
+
+def test_channel_and_status_filters_use_the_official_transactions():
+    import csv
+
+    from technocraft_backend.ml import config as ml_config
+
+    ov = operations.overview(None, None, channel="Mobile App", status="Declined")
+    start, end = ov["context"]["filters"]["start_date"], ov["context"]["filters"]["end_date"]
+    expected = set()
+    for name in operations.TRANSACTION_FILES:
+        with open(ml_config.DATA_DIR / name, newline="") as file:
+            for row in csv.DictReader(file):
+                day = row["transaction_date"][:10]
+                if (
+                    start <= day <= end
+                    and row["payment_channel"] == "Mobile App"
+                    and row["transaction_status"] == "Declined"
+                ):
+                    expected.add(row["merchant_id"])
+    assert expected, "the evaluation period has declined Mobile App payments"
+    assert {r["merchant_id"] for r in ov["map"]["rows"]} <= expected
+    assert ov["transaction_scope"]["merchants"] == len(expected)
+    # Unrecorded channels use the console's __MISSING__ value.
+    assert operations.merchants_with("2026-01-01", "2026-12-31", channel="__MISSING__")
+
+
 def test_root_cause_finds_the_worst_rejection_day_and_hours():
     rc = operations.root_cause(None, None)
     assert rc["focus_day"] == rc["worst_day"]

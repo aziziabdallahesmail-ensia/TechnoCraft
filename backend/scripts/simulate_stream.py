@@ -2,6 +2,7 @@
 """Launch a disposable, browser-controlled replay. Requires Python 3.12 and Docker Compose."""
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -44,10 +45,29 @@ def docker_env():
     return {name: os.environ[name] for name in names if name in os.environ}
 
 
+@functools.cache
+def compose_command():
+    """The Compose CLI available here: the `docker compose` plugin, else standalone
+    `docker-compose` (both accept the same arguments)."""
+    for candidate in (["docker", "compose"], ["docker-compose"]):
+        try:
+            subprocess.run(
+                [*candidate, "version"],
+                env=docker_env(),
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+            return candidate
+        except (OSError, subprocess.SubprocessError):
+            continue
+    raise RuntimeError("Docker Compose is not installed (`docker compose` or `docker-compose`)")
+
+
 def compose(directory, project):
     return [
-        "docker",
-        "compose",
+        *compose_command(),
         "--project-directory",
         str(ROOT),
         "--env-file",
@@ -157,13 +177,7 @@ def main():
     ):
         raise ValueError("Invalid port or timeout")
     rows, checksum = load_input(args.input, args.days)
-    subprocess.run(
-        ["docker", "compose", "version"],
-        env=docker_env(),
-        check=True,
-        stdout=subprocess.DEVNULL,
-        timeout=15,
-    )
+    compose_command()
     subprocess.run(
         ["docker", "info"],
         env=docker_env(),

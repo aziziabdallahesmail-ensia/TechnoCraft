@@ -1,21 +1,24 @@
 # SATIM Payment Anomaly Intelligence Platform
 
-Optional [Ask the dashboard](docs/assistant.md): read-only PostgreSQL Q&A using
-LangChain and Gemini, with session-only conversations, evidence and honest refusals.
-
-A full-stack platform for monitoring merchants' electronic payment activity:
+A full-stack platform for monitoring merchants' electronic payment activity, detecting
+operational anomalies with an integrated AI engine, explaining them in plain language, and
+helping SATIM operators prioritise and act (triage queue, forecast, critical email alerts,
+PDF report, value case, dashboard assistant).
 
 - **`frontend/`**: operator web console (React + Vite + shadcn/ui), served by nginx.
 - **`backend/`**: FastAPI + SQLModel API, plus a Debezium/Kafka → Python worker → Feast data pipeline.
 - **PostgreSQL** (local Docker): source records, cleaned data, Feast offline/online stores and registry.
 - **`data/`**: official CSVs; only training transactions and labels are imported on first start.
 - **AI engine** (`backend/src/technocraft_backend/ml/`): statistical evidence engine + deep-ensemble consensus that detects and explains anomalies; its results are served by the anomaly endpoints.
+- **Mailpit** (local Docker): catches the critical-alert emails in a web inbox, so tests never reach real mailboxes.
+- Optional **[Ask the dashboard](docs/assistant.md)** assistant: read-only PostgreSQL Q&A using LangChain and Gemini (disabled by default; needs a Google API key).
 
-Everything runs locally with one command. No cloud account, external identity service or remote database is used.
+Everything runs locally with one command. No cloud account, external identity service or remote database is needed (the optional assistant calls Gemini, and real email delivery needs an SMTP server).
 
 ```
 TechnoCraft/
-├── compose.yaml          # postgres, kafka, connect, initialize, backend, worker, profiling, detection, frontend
+├── compose.yaml          # postgres, kafka, connect, initialize, backend, worker, profiling, detection, mailpit, frontend
+├── compose.simulation.yaml  # separate, disposable stack for the streaming simulation (section 2)
 ├── .env.example          # copy to .env (private; never committed)
 ├── data/                 # official CSVs (shared, read-only)
 ├── backend/              # Python project (uv): src/technocraft_backend, tests, db/bootstrap.sql, Dockerfile
@@ -24,7 +27,11 @@ TechnoCraft/
 │   ├── artifacts/        # results of the last engine run (scores, incidents, model selection)
 │   └── outputs/          # y_pred_anomalies.csv (prediction file)
 ├── frontend/             # React app: src/, Dockerfile, nginx.conf
-└── docs/                 # architecture, API guide, validation, Decision Log; docs/models/ = model reports
+└── docs/                 # architecture, API guide, validation, Decision Log, feature audit
+    ├── models/           # AI engine: model report, metrics, decision log, anomaly types (D2)
+    ├── technical/        # chosen stack + timestamped decision log (D4, LaTeX + PDF)
+    ├── business/         # B1–B4 business pack with traceability (D5, LaTeX + PDF)
+    └── presentation/     # pitch deck for the final demonstration (D6, open index.html)
 ```
 
 ## 1. Run it
@@ -47,7 +54,7 @@ python3 -c "import secrets; print(secrets.token_hex(16))"       # POSTGRES_PASSW
 
 > The password is applied only when the PostgreSQL volume is **first created**. Changing it later in `.env` does not change the existing database. To start over, run `docker compose down -v`, which **deletes all local data**.
 
-> On Ubuntu with the **snap** Docker package, the Compose command may be `docker-compose` or `snap run docker.compose` instead of `docker compose`.
+> On Ubuntu with the **snap** Docker package, the Compose command may be `docker-compose` or `snap run docker.compose` instead of `docker compose`. Every `docker compose …` command in this README works the same with `docker-compose …`.
 
 What happens on start: PostgreSQL, Kafka and Kafka Connect start first. Then the one-shot `initialize` service creates the schema, imports the official training CSVs (only into an empty database), fits the preprocessing artifact, sets up Feast and registers the Debezium connector. It exits with code 0, which is expected. After that the API, the worker and the web console start. The worker then cleans and publishes the snapshot in the background. The header badge shows **Catching up** until this finishes (a few minutes), then **Live**. Expected totals once caught up: **24,582** source transactions, **24,429** clean transactions, **153** duplicates and **1,890** labels.
 
@@ -57,6 +64,7 @@ What happens on start: PostgreSQL, Kafka and Kafka Connect start first. Then the
 | Backend API | http://127.0.0.1:8000 (also reachable as `/api/*` through the console) |
 | PostgreSQL | `127.0.0.1:55432`, database `technocraft`, user `postgres` |
 | Kafka / Kafka Connect | `127.0.0.1:59092` / `http://127.0.0.1:18083` |
+| Mailpit (alert email inbox) | http://127.0.0.1:8025 |
 
 Everyday commands:
 
@@ -77,8 +85,8 @@ All numbers on screen are computed by the backend; the frontend computes no metr
 
 | # | Feature | Where | Backend endpoints |
 | --- | --- | --- | --- |
-| 1 | **Network overview**: situation banner (calm / watch / action needed, with the largest network incident in plain words); 5 KPI tiles vs the previous equal-length period (transactions, accepted value, rejection rate, anomalous merchant-days, merchants affected); network activity vs expected (with normal band and holidays); top-5 of the triage queue; rejection rate by channel; anomalies by type with owner team | `/` | `/ops/overview` |
-| 2 | **Global filters**: merchant, date range (calendar + presets: 7/14/30/90 days, whole dataset), category, payment channel, status and data split (train/test/live). Reset button with active-filter count, and removable filter chips. Clicking a breakdown bar applies that filter. | every screen | `/filters` |
+| 1 | **Network overview**, built for the analyst's first 10 seconds: situation banner (all quiet / some merchants need a look / action needed, with the largest network incident in plain words); 4 KPIs vs the previous equal-length period (transactions, accepted value, rejection rate, merchants with problems); **Needs attention** (top 3 open incidents with owner and DZD at stake); network activity vs expected (normal band, holidays, days with 3+ merchants flagged); **Export report** button | `/` | `/ops/overview` |
+| 2 | **Global filters**: merchant, date range (calendar + presets: 7/14/30/90 days, whole dataset, test period), category, payment channel, status and data split (train/test/live). Reset button with active-filter count, and removable filter chips. Clicking a breakdown bar applies that filter. On the overview, merchant and data split filter the engine's merchant-day scores directly; payment channel and status narrow it to the merchants with matching transactions in the period (a note says so), because a merchant-day score covers all of a merchant's payments. | every screen | `/filters`, `/ops/overview` |
 | 3 | **Merchant directory**: health ring (100 = behaves as usual), status (Healthy / Under watch / Needs action, clickable counters), daily-transactions sparkline with flagged days, unusual days, latest problem, search, CSV export; least healthy first | `/merchants` | `/ops/merchants` |
 | 4 | **Merchant detail**: health and KPIs vs previous period, activity against its own expected band (click a flagged day), unusual episodes with headline, owner and impact, 7-day outlook, **hour × day activity map**, printable brief, profiling group | `/merchants/:id` | `/ops/merchants/{id}`, `/forecast`, `/profiling/merchants/{id}` |
 | 5 | **Transaction explorer**: filtered, sortable, paginated table with quality-flag and pending-publication badges. Detail panel shows processing state, duplicate resolution, quarantine reason, plain-language quality flags and the 28 model features from the Feast online store. Find a record by source ID. Each open record has a shareable URL (`?tx=`). CSV export. | `/transactions` | `/transactions`, `/transactions/{id}`, `/transactions/{id}/features` |
@@ -87,6 +95,9 @@ All numbers on screen are computed by the backend; the frontend computes no metr
 | 8 | **Protected operator access**: sign-in screen and a route guard on every other screen. The token is verified against the backend before access is granted. A 401 from any request signs the operator out and explains why. Sign-out is in the sidebar. | `/login` | `/auth/me` |
 | 9 | **Connected navigation and refresh**: each screen keeps **its own filters**. The sidebar and breadcrumbs reopen a screen exactly as you left it. Drill-down links (clicking a merchant, a bar, a channel, "Explore transactions", "Supporting transactions") carry the current context to the next screen. Filters live in the URL, so they survive reloads and can be shared. Breadcrumbs. A manual **Refresh** button and **auto-refresh** (off / 30 s / 1 min / 5 min, remembered). A **data freshness** badge (Live / Catching up / Stale / No data) whose tooltip shows the latest transaction, last processed, last published, worker heartbeat and when the screen was last updated. | header | `/data/status` |
 | 10 | **Reliable interface states**: skeleton loaders. Empty states with guidance. Error states with Retry. An "unavailable" state for 503 or an unreachable backend. A stale-data banner that keeps the last good data when a refresh fails. Responsive layout (collapsible sidebar, phone-width layout). Keyboard-operable rows, sort headers and menus, ARIA labels, light/dark theme (press `d` or use the header button). | everywhere | — |
+| 11 | **PDF report export**: from the overview, a dialog prefilled with the current filters lets you change them (several values per filter), choose sections, generate an A4 report in the console's style (KPIs vs previous period, highlights, daily trends, outcomes, channels, categories, merchants and watchlist, anomalies) and download it | `/` → *Export report* | `/reports/dashboard.pdf` |
+| 12 | **Critical email alerts**: administrator accounts (name, email, alerts on/off, test email) and the log of recent alerts. Only **critical** anomaly episodes are emailed, each once, one summary email when several arrive together. See [docs/alerts.md](docs/alerts.md) | `/alerts` | `/alerts/*` |
+| 13 | **Ask the dashboard** assistant (optional): read-only questions in English, French or Darija, from the header. The panel, like the transaction detail panel, is **resizable**: drag its left edge, use the arrow keys, double-click to reset; each panel remembers its width | header | `/assistant/*` |
 
 Additional features:
 
@@ -99,7 +110,7 @@ Additional features:
 
 - **Theme:** dark by default (near-black canvas, graphite cards). Data is shown in **green** and actions and alerts in deep **SATIM red**. A light theme is available from the header button (or press `d`), and the choice is remembered.
 - **Typography:** Montserrat with tabular figures. The interface scales up on laptop and desktop screens: 17px base from 1280px wide (e.g. 15.6" laptops) and 18px from 1700px.
-- **Card layout:** the overview is a grid of cards. Transaction activity has daily bars, busiest day and active merchants. Value processed has the average, previous period and accepted share. Rejection watch ranks payment channels by rejection rate and filters on click. Below them: the activity trend, transaction outcomes, where activity comes from, and the merchant watchlist.
+- **Card layout:** the overview reads top to bottom: verdict, the four indicators, what needs attention, then the activity chart. Details are one click away (triage queue → anomaly detail → merchant → transactions).
 - **Motion:** staggered card entrance, numbers that count up, bars and meters that grow, charts that draw in, a soft glow that follows the cursor on cards, a live heartbeat line in the data-freshness badge, and an animated payment network behind the sign-in screen (green pulses are payments, red ones are rejections). All animations turn off automatically when the operating system's "reduce motion" setting is on.
 
 ### Operator screens powered by the AI engine
@@ -134,7 +145,7 @@ uv run --with-requirements requirements-ml.txt python -m technocraft_backend.ml.
 docker compose up -d --build --wait backend   # serve them
 ```
 
-The Forecast page is written for operations staff: the expected activity for the next 7 days with a likely range, one card per day (compared with the same day last week), the busiest and quietest days, merchants to watch and, for a merchant, the main reasons behind its forecast in plain words. Model comparisons stay in the notebooks and the Model lab.
+The Forecast page is written for operations staff: the expected activity for the next 7 days with a likely range, one card per day (compared with the same day last week), the busiest and quietest days, merchants to watch and, for a merchant, the main reasons behind its forecast in plain words. Model comparisons stay in the notebooks and `GET /model/lab`.
 
 ### Anomaly screens and the AI engine
 
@@ -153,6 +164,30 @@ cd .. && docker compose up -d --build --wait backend
 ```
 
 Other engine commands (from `backend/`, same `uv run --with-requirements requirements-ml.txt` prefix): `python -m technocraft_backend.ml.pipeline.evaluation` (model report), `python -m technocraft_backend.ml.pipeline.holdout` (held-out metrics), `pytest -q tests/ml` (engine guarantees, ~8 min). Re-execute the notebooks (~1.5 h) with `uv run --with-requirements notebooks/requirements.txt jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 notebooks/0*.ipynb`.
+
+### Critical email alerts
+
+Create an administrator on the **Alerts** page (Platform section) or with
+`docker compose exec backend uv run --frozen --no-dev --no-sync technocraft create-admin --name "Name" --email you@example.dz --test`.
+The detection worker then emails administrators about new **critical** episodes. Locally every
+email lands in **Mailpit** (http://127.0.0.1:8025). For real delivery set `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD` and
+`ALERT_SENDER=Name <address>` in `.env`, then `docker compose up -d backend detection`.
+Details, rules and deliverability advice: [docs/alerts.md](docs/alerts.md).
+
+### Streaming simulation (live demo)
+
+To show transactions arriving and being scored in real time, a separate disposable stack
+replays `X_test_transactions.csv` through the real CDC pipeline and detector (the main
+stack can keep running):
+
+```bash
+python backend/scripts/simulate_stream.py --days 2 --min-delay 0.25 --max-delay 0.75
+```
+
+Open the printed URL, paste the access token from the file it names, and click **Start**.
+**End session** or Ctrl+C removes everything. The launcher works with `docker compose` or
+`docker-compose`. Details: [docs/simulation.md](docs/simulation.md).
 
 ## 3. Development
 
@@ -229,6 +264,10 @@ without stopping transaction processing.
 | `CORS_ORIGINS` | Only needed if a browser calls the API directly. The bundled console uses its `/api` proxy instead. |
 | `PREPROCESSING_VERSION`, `KAFKA_*`, `DEBEZIUM_*` | Pipeline versioning and stream names (defaults are fine) |
 | `PROFILING_INTERVAL_SECONDS` | Background clustering interval; default 300, allowed 30–3600 seconds |
+| `DETECTION_RESULTS_SOURCE` | `artifacts` (default: serve the engine's stored run, covering the test period) or `database` (serve the live detector's results) |
+| `ALERTS_ENABLED`, `ALERT_LOOKBACK_DAYS` | Critical email alerts on/off (default on) and how recent an episode must be to be emailed (default 2 days) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `ALERT_SENDER`, `CONSOLE_URL` | Mail server for alerts (defaults deliver to Mailpit) and the console address used in email links |
+| `ASSISTANT_ENABLED`, `GOOGLE_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_DATABASE_URL`, `DOCKER_ASSISTANT_DATABASE_URL` | Optional dashboard assistant (see [docs/assistant.md](docs/assistant.md)) |
 
 ## 5. Backend API
 
@@ -251,11 +290,27 @@ without stopping transaction processing.
 | `GET /network/incidents` | Network-wide incidents and simultaneous anomalies per day |
 | `GET /forecast?target=&merchant_id=` | 7-day forecast with 80 % range, drivers, backtest (503 until a full engine run) |
 | `GET /merchants/{id}/brief` | One-page merchant health brief |
+| `GET /ops/overview`, `/ops/merchants`, `/ops/merchants/{id}`, `/ops/root-cause`, `/ops/value-case` | Overview, merchant directory and detail, root-cause maps and value-case inputs computed from the engine's merchant-day scores |
+| `GET /reports/dashboard.pdf` | Filtered PDF report (repeat a filter to match several values; `sections=` to choose sections) |
+| `GET /alerts/status`, `POST /alerts/admins`, `PATCH`/`DELETE /alerts/admins/{id}`, `POST /alerts/admins/{id}/test` | Critical-alert settings, administrator accounts, recent alerts, test email |
 | `GET /pipeline/status`, `GET /features/schema` | Pipeline health, feature schema |
 | `GET /profiling/merchants/{id}` | Live 30-day merchant profile and latest snapshot membership |
 | `GET /profiling/clusters`, `GET /profiling/clusters/{id}?run_id=…` | Group overview/freshness and immutable group drilldown |
 
 Filters, metric definitions and conventions are in [the API guide](docs/backend-api.md). Architecture, recovery and the Decision Log are in [docs/](docs/).
+
+## Deliverables
+
+| Slot | Where |
+| --- | --- |
+| D1 Working web platform | This README, section 1 (`docker compose up -d --build --wait`) |
+| D2 AI engine | `backend/src/technocraft_backend/ml/`, `backend/notebooks/`, [docs/models/](docs/models/) (model report, test metrics, decision log, anomaly types) |
+| D3 Source code and predictions | This repository; `backend/outputs/y_pred_anomalies.csv` (711 rows, template order) |
+| D4 Technical documentation | [docs/architecture.md](docs/architecture.md), [docs/models/ARCHITECTURE.md](docs/models/ARCHITECTURE.md), [docs/decision-log.md](docs/decision-log.md), [docs/technical/stack-and-decision-log.pdf](docs/technical/stack-and-decision-log.pdf) |
+| D5 Business pack | [docs/business/](docs/business/) (B1 taxonomy and impact matrix, B2 users and decisions map, B3 value case, B4 explanation standard) |
+| D6 Final demonstration | [docs/presentation/index.html](docs/presentation/index.html) (open in a browser; F fullscreen, N speaker notes) and the live console |
+
+Feature status against the specification: [docs/FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md).
 
 The `detection` Compose service automatically evaluates completed merchant-days through
 dedicated offline Feast views, using the existing anomaly model. It handles silent days
@@ -272,7 +327,10 @@ for setup, `technocraft detect-once` / `detection-worker`, parity checks and art
 | Badge stays **Catching up** / totals still growing | Normal during the first import. Watch `docker compose logs -f worker` or the Pipeline status page. |
 | Sign-in says the token was not accepted | Use the exact `API_TOKEN` from `.env`. If you changed it, restart: `docker compose up -d --wait`. |
 | Database password errors after editing `.env` | The volume keeps its original password. Restore it, or reset with `docker compose down -v` (**deletes all data**). |
-| Port already in use | Set `WEB_PORT` / `API_PORT` / … in `.env`. |
+| Port already in use | Set `WEB_PORT` / `API_PORT` / … in `.env`, or stop the other stack using it (`docker ps`). |
+| `docker: unknown command: docker compose` | Use `docker-compose` instead (standalone Compose). |
+| Build fails in the `detection` image at `apt-get` (`Unable to connect to deb.debian.org`) | The image already uses HTTPS and retries the download 5 times; if all attempts fail, the network is blocking the Debian mirror: run the build again later or on another network. |
+| Test email fails or alerts land in spam | Check `SMTP_*` (Gmail needs an App Password and `ALERT_SENDER=Name <address>`); ask each admin to mark the first email as *Not spam*. See [docs/alerts.md](docs/alerts.md). |
 
 ---
 
