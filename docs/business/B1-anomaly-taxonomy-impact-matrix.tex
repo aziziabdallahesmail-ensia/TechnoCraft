@@ -1,0 +1,148 @@
+\input{common}
+\hypersetup{pdftitle={B1 - Anomaly Taxonomy and Impact Matrix}}
+\begin{document}
+
+\deliverable{B1}{Anomaly Taxonomy \& Impact Matrix}{Which anomaly types matter to SATIM,
+what does each mean operationally, and what is the business cost of a miss versus a false
+alarm? \emph{Must show up in:} criticality levels, alert filtering and evaluation trade-offs.}
+
+\section{Taxonomy}
+
+The platform uses the five official anomaly types of the challenge. They are judged per
+\textbf{merchant-day} against the merchant's \emph{own} usual level, adjusted for the
+weekday and Algerian public holidays. Internally the engine works with finer
+\emph{signals}. Each signal maps to one official type and to the team that owns the
+follow-up. The type is decided \emph{per incident}, not per day: lost volume is an
+interruption when at least half of the incident's days are silent (at most 10\,\% of the
+expected payments), otherwise a sudden drop.
+
+\small
+\begin{longtable}{@{}L{3.0cm}L{5.5cm}L{3.8cm}L{3.4cm}@{}}
+\toprule
+\textbf{Official type} & \textbf{Operational meaning for SATIM} &
+\textbf{Engine signals} & \textbf{Owner team} \\
+\midrule\endhead
+\bottomrule\endfoot
+Activity interruption & The merchant processes no payments while it normally would:
+terminal down, connectivity loss or unplanned closure. Every payment of the day is lost. &
+INTERRUPTION & Terminal \& Connectivity Ops \\
+Sudden activity drop & Far fewer payments than usual, often one channel failing or a
+partial outage. Revenue leaks without anyone being alerted. &
+DROP\_VOLUME,\newline DRIFT\_DOWN & Merchant Support / Relations \\
+Rejection rate spike & A much larger share of payments is rejected. Cardholders are turned
+away at checkout. When many merchants are hit together it is a network-side incident. &
+SPIKE\_DECLINED & Gateway \& Authorization Ops \\
+Unusual amount surge & Accepted value far above the usual level, with the whole basket
+shifting (not one large payment). An exposure to verify with the merchant. &
+SPIKE\_AMOUNT & Merchant Relations \\
+Atypical volume surge & Activity unusual against the merchant's own history: a surge of
+transactions, cancellations or refunds, or a change in channel mix. Often commercial
+(promotion), sometimes a capacity or checkout problem. &
+SURGE\_VOLUME,\newline SPIKE\_CANCELLED,\newline SPIKE\_REFUNDED,\newline CHANNEL\_SHIFT,\newline ATYPICAL &
+Merchant Support / Capacity \\
+\end{longtable}
+\normalsize
+
+\section{Impact matrix: cost of a miss versus a false alarm}
+
+The figures use the same assumptions as the \screen{Value case} screen (detailed in B3):
+123{,}000 DZD of payments at stake per incident-day, 1\,\% network revenue on payment
+value, 7 days before an unnoticed incident is reported, 3\,\% chance a merchant leaves
+after a missed incident, 60\,M DZD yearly payments per merchant, and 30 minutes of analyst
+review at 2{,}500 DZD/hour.
+
+\begin{itemize}
+  \item \textbf{Cost of a false alarm} $\approx$ 0.5\,h $\times$ 2{,}500 DZD = \textbf{1{,}250 DZD}
+        of analyst time, plus a needless merchant call.
+  \item \textbf{Cost of a missed incident} $\approx$ 7 days $\times$ 123{,}000 $\times$ 1\,\%
+        + 3\,\% $\times$ 60\,M $\times$ 1\,\% = \textbf{26{,}610 DZD} of network revenue,
+        before any reputational damage.
+  \item A miss therefore costs about \textbf{21 times} a false alarm. The platform must
+        favour catching incidents, as long as alerts stay credible.
+\end{itemize}
+
+\small
+\begin{longtable}{@{}L{3.0cm}L{4.9cm}L{3.1cm}L{1.8cm}L{2.5cm}@{}}
+\toprule
+\textbf{Type} & \textbf{Cost of a miss} & \textbf{Cost of a false alarm} &
+\textbf{Urgency} & \textbf{Actionability weight} \\
+\midrule\endhead
+\bottomrule\endfoot
+Activity interruption & Highest: 100\,\% of the merchant's daily volume lost each day, high
+churn risk. & One call to the merchant. & Same day & 1.00 \\
+Rejection rate spike & High, and multiplied when systemic (25 merchants hit on 5~Nov).
+Cardholder trust in the network. & A gateway check. & Same day & 0.95 \\
+Sudden activity drop & High: partial revenue leak that goes unnoticed for days. & One
+call. & Next day & 0.85 \\
+Cancellation / refund wave & Medium: lost sales, possible service issue. & One call. &
+Next day & 0.80 / 0.60 \\
+Atypical volume surge & Low to medium: often good news; risk is capacity or cancellations.
+& Low (merchant confirms). & Days & 0.60 \\
+Unusual amount surge & Medium: value exposure to verify, rarely lost revenue. & Low. &
+Days & 0.55 \\
+\end{longtable}
+\normalsize
+
+\section{Consequences in the product}
+
+\paragraph{Criticality levels.} Each flagged day has a score from 0 to 100. Days scoring at
+least 90 are \textbf{Critical}, at least 78 \textbf{High}, and every other flagged day is
+\textbf{Medium}. An episode takes the level of its worst day, so a long incident is not
+diluted by its quieter days.
+
+\paragraph{Alert filtering.} Because a false alarm is cheap but alert fatigue is not, only
+\textbf{Critical} episodes trigger an email to administrators. Each episode is emailed once,
+and only if it is still recent (the last 2 days). High and Medium episodes stay visible in the
+console but never interrupt anyone. The \screen{Network overview} switches to ``Action
+needed'' as soon as one critical episode or one network incident exists.
+
+\paragraph{Prioritisation.} The \screen{Triage queue} ranks incidents by
+\[
+\text{priority} = 100 \times (0.35\,\text{impact} + 0.25\,\text{urgency} +
+0.20\,\text{confidence} + 0.10\,\text{breadth} + 0.10\,\text{actionability}).
+\]
+Impact is the estimated DZD at stake;
+actionability comes from the table above. Interruptions and rejection spikes therefore
+rise to the top, ahead of amount surges of similar size.
+
+\paragraph{Evaluation trade-off.} With misses about 21 times more expensive, the threshold
+is chosen for recall, \emph{under a credibility floor}. Among thresholds keeping episode
+precision at 0.6 or above, the engine keeps those within 0.01 of the best F1 and takes the
+centre of that plateau (currently 55). Episodes open at that score and extend to adjacent
+days at 42. New merchants need 12 extra points, because their baseline is weak. Measured
+result: recall 1.00 and precision 0.97 on the labelled days; held-out F1 0.968. A 3$\sigma$
+rule catches only 35\,\% of incidents at 27\,\% precision.
+
+\begin{traceability}
+Five official types, engine signals mapped to them & \screen{Anomalies} type filter and
+badges; anomaly detail; PDF report; alert emails &
+\src{backend/src/technocraft_backend/anomaly_typing.py:38} (evidence $\rightarrow$ type),
+\src{anomaly_typing.py:57} (\texttt{SIGNAL\_TO\_TYPE}), \src{anomaly_typing.py:71}
+(interruption when $\geq$\,50\,\% silent days);
+\src{frontend/src/lib/format.ts:78} (labels and hints) \\
+Owner team per signal & Triage cards (``Ongoing · Gateway \& Authorization Ops''),
+\screen{Needs attention} on the overview & \src{backend/src/technocraft_backend/ml/config.py:106}
+(\texttt{SIGNALS}) \\
+Criticality bands 90 / 78, episode = worst day & Criticality badge and filter on
+\screen{Anomalies}; overview headline (``\ldots{} N of them critical'') &
+\src{ml/config.py:99} (\texttt{CRITICALITY\_BANDS}); \src{ml/pipeline/model.py:246};
+\src{ml/pipeline/run.py:98} \\
+Email only critical, once, recent & \screen{Alerts} page (``Only critical anomaly episodes
+trigger an email''); alert emails & \src{backend/src/technocraft_backend/alerts.py:525}
+(\texttt{criticality='critical'}); \texttt{ALERT\_LOOKBACK\_DAYS=2} in
+\src{config.py:38} \\
+``Action needed'' when critical or network incident & Situation banner on
+\screen{Network overview} & \src{backend/src/technocraft_backend/operations.py:259}
+(\texttt{\_situation}) \\
+Priority weights and actionability by type & \screen{Triage queue} rank and priority score
+& \src{ml/extensions/triage.py:22} (\texttt{PRIORITY\_WEIGHTS}),
+\src{ml/extensions/triage.py:23} (\texttt{ACTIONABILITY}) \\
+Recall-first threshold under a 0.6 precision floor & Which days are flagged on every
+screen; recall and precision shown on \screen{Value case} (``What is measured'') & \src{ml/pipeline/holdout.py:66}
+(plateau-centre rule); \src{ml/config.py:80} (\texttt{THRESHOLD\_EXTEND}),
+\src{ml/config.py:81} (\texttt{COLD\_START\_EXTRA}) \\
+\end{traceability}
+\small\emph{Paths starting with \texttt{ml/} are under
+\texttt{backend/src/technocraft\_backend/}.}
+
+\end{document}

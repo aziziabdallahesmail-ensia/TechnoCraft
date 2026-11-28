@@ -1,0 +1,45 @@
+% Shared preamble of the business deliverables (B1-B4). Compile each Bx file with pdflatex.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{array,booktabs,longtable,tabularx}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+\usepackage{amsmath,amssymb}
+
+\definecolor{satimred}{HTML}{B3121A}
+\definecolor{muted}{HTML}{5F5F5F}
+\definecolor{tile}{HTML}{F4F4F2}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlist{nosep,leftmargin=1.2em}
+\renewcommand{\arraystretch}{1.25}
+% \src{path:line} -- a reference into the repository (wraps on slashes, keeps underscores)
+\newcommand{\src}[1]{{\small\path{#1}}}
+\newcommand{\screen}[1]{\textsf{\textbf{#1}}}
+
+\newcommand{\deliverable}[3]{%
+  \begin{center}
+    {\color{satimred}\large\bfseries #1}\\[0.3ex]
+    {\LARGE\bfseries #2}\\[0.6ex]
+    {\color{muted} TechnoCraft --- SATIM payment anomaly monitoring \textperiodcentered{}
+     28 November 2026}
+  \end{center}
+  \noindent\fcolorbox{tile}{tile}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+    \textbf{Question answered.} #3}}\par\medskip}
+
+\newenvironment{traceability}{%
+  \section*{Traceability: what this document changed in the product}
+  \small
+  \begin{longtable}{@{}L{4.4cm}L{5.4cm}L{6.3cm}@{}}
+  \toprule
+  \textbf{Decision in this document} & \textbf{Where it shows in the product} &
+  \textbf{Rule / parameter (repository reference)} \\
+  \midrule\endhead
+  \bottomrule\endfoot}{%
+  \end{longtable}\normalsize}

@@ -334,8 +334,22 @@ def monitoring_router(settings, database, authenticate):
         start_date: Annotated[date | None, Query()] = None,
         end_date: Annotated[date | None, Query()] = None,
         merchant_category: Annotated[str | None, Query(max_length=200)] = None,
+        merchant_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        source_split: Annotated[Literal["train", "test", "live"] | None, Query()] = None,
+        payment_channel: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        transaction_status: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ):
-        return served(operations.overview, start_date, end_date, merchant_category)
+        return served(
+            lambda: operations.overview(
+                start_date,
+                end_date,
+                merchant_category,
+                merchant_id,
+                source_split,
+                channel=payment_channel,
+                status=transaction_status,
+            )
+        )
 
     @router.get("/ops/root-cause", response_model=dict[str, Any])
     def ops_root_cause(

@@ -1,0 +1,130 @@
+\input{common}
+\hypersetup{pdftitle={B4 - Explanation Standard}}
+\begin{document}
+
+\deliverable{B4}{Explanation Standard}{What wording makes an explanation trusted by a
+non-technical operator, and which terms are forbidden? \emph{Must show up in:} the
+explanation text attached to every flagged anomaly.}
+
+\section{Who reads the explanation}
+
+A monitoring analyst or owner-team member, often outside data science, reading on a laptop
+or in an alert email, who must decide in under a minute whether to act. They trust an
+explanation when it is \textbf{specific} (their merchant, their day, real numbers),
+\textbf{fair} (compared with what is normal for \emph{this} merchant), \textbf{checkable}
+(they can verify it in the console) and \textbf{actionable} (it says who does what).
+
+\section{The standard: seven rules}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.4ex]
+  \item \textbf{Lead with one factual sentence: who, when, how much.} Merchant, weekday and
+        date, the observed value and the usual value, in the indicator's own unit.\\
+        {\color{muted}\emph{``MER-5940's rejection rate rose sharply on Tuesday 2026-10-20:
+        58\,\% of payments rejected instead of about 3\,\%.''}}
+  \item \textbf{Compare with the merchant's own normal, and say how it was built.} The
+        median of its last normal days, with any weekday or holiday adjustment stated.
+        Never compare with the network average without saying so.
+  \item \textbf{Express rarity as a frequency, never as statistics.} ``A deviation this large
+        happens about once in 10{,}000 normal days'', not a p-value, z-score or sigma.
+  \item \textbf{Name at most three contributing factors in plain words}, each with its
+        weight: ``More rejected payments than usual (weight 71\,\%)''.
+  \item \textbf{Give the context that changes the action}: the hours and channel where
+        rejections concentrate, the longest period without any payment, a network
+        incident hitting other merchants at the same time (``most likely a shared,
+        network-side cause rather than this merchant''), or ``day 3 of 5'' of an episode.
+  \item \textbf{End with an owner and one concrete action}: ``Gateway \& Authorization Ops ---
+        Check authorisation responses on the affected channel; escalate to the acquiring
+        bank if it persists.''
+  \item \textbf{State impact in DZD with what it measures}: ``Estimated impact: 46\,604 DZD
+        (value of payments rejected above the usual rate).'' Never an unexplained figure.
+\end{enumerate}
+
+Every number in the text comes from computed facts. The text is filled from fixed templates
+and never written freely by a model. The same facts produce the English and French versions.
+
+\section{Vocabulary}
+
+\small
+\begin{longtable}{@{}L{4.0cm}L{5.4cm}L{6.7cm}@{}}
+\toprule
+\textbf{Term} & \textbf{Status} & \textbf{Why} \\
+\midrule\endhead
+\bottomrule\endfoot
+fraud, fraudulent, fraude, frauduleux, scam, escroquerie; Arabic \emph{i\d{h}tiy\=al},
+\emph{na\d{s}b}, \emph{tazw\=ir} &
+\textbf{Forbidden} everywhere: explanations, screens, emails, report, assistant &
+The platform detects \emph{operational} anomalies. It cannot establish intent, and an
+accusation in an operator's screen has legal and reputational consequences. \\
+p-value, z-score, sigma, evidence score, log-likelihood, Isolation Forest, autoencoder,
+SHAP & \textbf{Not in explanation text}; allowed only in the expert explainability panel
+and technical documentation & Meaningless to an operator, so they reduce trust. They are
+replaced by rule~3 (frequency) and rule~4 (plain factors). \\
+anomaly, unusual, incident, episode & \textbf{Preferred} & Neutral: they describe a
+deviation, not a judgement. \\
+rejected / rejection rate & \textbf{Preferred} over ``declined'' & One word across
+screens, emails and reports. \\
+usual level, normal days & \textbf{Preferred} over ``baseline'', ``expected value'' &
+Everyday words for the same reference. \\
+\end{longtable}
+\normalsize
+
+\section{Example: the text attached to a real critical anomaly}
+
+Episode EP-0016, merchant MER-5940, 17--21 October 2026, explained on its peak day, exactly
+as the platform returns it:
+
+\noindent\fcolorbox{tile}{tile}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+\textbf{MER-5940's rejection rate rose sharply on Tuesday 2026-10-20: 58\,\% of payments
+rejected instead of about 3\,\%.} Reference: median of the merchant's last 28 normal days. A
+deviation this large happens less than once in a million normal days. Contributing factor:
+More rejected payments than usual (weight 71\,\%). Contributing factor: Deep models trained
+on normal days agree the day is unusual (weight 19\,\%). Contributing factor: Unusual
+combination of indicators (weight 10\,\%). Day 4 of 5 of an episode that started on
+2026-10-17.\\[0.6ex]
+\textbf{Recommended action:} Gateway \& Authorization Ops --- Check authorisation responses
+on the affected channel with the gateway team; escalate to the acquiring bank if it
+persists.\quad \textbf{Estimated impact:} 46\,604 DZD.}}
+
+\section{How it is presented}
+
+On \screen{Anomaly detail} the first sentence is shown large under \emph{What happened}; the
+rest opens with \emph{Full explanation}. Beside it, the screen shows the observed against
+usual value, the factors and the recommended action. The critical alert email reuses the same
+text and action, so an operator reads the same words in the inbox and in the console.
+
+\begin{traceability}
+Rule 1: one factual headline per anomaly type & First sentence under \emph{What happened}
+on \screen{Anomaly detail}; alert email & \src{backend/src/technocraft_backend/ml/pipeline/explain.py:213}
+(\texttt{render}, headline per signal); \src{frontend/src/pages/anomaly-detail.tsx:58}
+(\texttt{WhatHappened}) \\
+Rule 2: own-history reference, adjustments stated & ``Reference: median of the merchant's
+last N normal days\ldots'' & \src{ml/pipeline/explain.py:213} (\texttt{render}, first
+detail); indicator names \src{ml/pipeline/explain.py:20} (\texttt{INDICATOR}) \\
+Rule 3: rarity as a frequency & ``A deviation this large happens about once in N normal
+days'' & \src{ml/pipeline/explain.py:80} (\texttt{\_rarity}) \\
+Rule 4: plain-language factors & Contributing factors on \screen{Anomaly detail} &
+\src{ml/pipeline/explain.py:56} (\texttt{FACTOR\_DEFS}) \\
+Rule 6: owner and action & ``Recommended action'' on \screen{Anomaly detail}, alert email,
+triage first steps & \src{ml/pipeline/explain.py:33} (\texttt{ACTIONS});
+\src{ml/config.py:106} (owner in \texttt{SIGNALS});
+\src{ml/extensions/triage.py:26} (\texttt{FIRST\_STEPS}) \\
+Rule 7: impact with its meaning & ``Estimated impact: \ldots{} (\ldots)'' &
+\src{ml/pipeline/explain.py} (\texttt{impact\_dzd}, \texttt{impact\_kind}) \\
+Facts, not free text; EN and FR from the same facts & \texttt{explanation} and
+\texttt{explanation\_fr} in \texttt{/anomalies/\{id\}/explanation} &
+\src{ml/pipeline/explain.py:93} (\texttt{build\_facts});
+\src{backend/src/technocraft_backend/anomaly_results.py} (\texttt{explanation\_from\_facts})
+\\
+Forbidden terms & Never shown; the assistant refuses questions using them &
+\src{ml/config.py:123} (\texttt{FORBIDDEN\_TERMS}, stored encoded so the words never appear
+in code); \src{backend/src/technocraft_backend/assistant_policy.py:15} \\
+Forbidden terms are tested & Build fails if a term appears in any explanation, assistant
+answer or in the frontend and model source & \src{backend/tests/ml/test_platform.py:73}
+(outputs), \src{backend/tests/ml/test_platform.py:86} (source) \\
+Same words in console and inbox & Critical alert emails reuse the explanation and action &
+\src{backend/src/technocraft_backend/alerts.py} (\texttt{episode\_message}) \\
+\end{traceability}
+\small\emph{Paths starting with \texttt{ml/} are under
+\texttt{backend/src/technocraft\_backend/}.}
+
+\end{document}

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { ActivityIcon, BanknoteIcon, ChevronRightIcon, PercentIcon, StoreIcon } from "lucide-react"
+import { ActivityIcon, BanknoteIcon, ChevronRightIcon, FilterIcon, PercentIcon, StoreIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { PageHeader } from "@/components/app-shell"
@@ -9,12 +9,13 @@ import { KpiCard } from "@/components/kpi"
 import { GlowCard } from "@/components/motion"
 import { ExpectedChart, ExpectedLegend } from "@/components/ops-charts"
 import { ErrorState, StaleBanner } from "@/components/states"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/lib/auth"
 import { useFilterLink, useFilters } from "@/lib/filters"
-import { fmtBigAmount, fmtInt, fmtMoney, fmtPercent } from "@/lib/format"
+import { displayKey, fmtBigAmount, fmtInt, fmtMoney, fmtPercent } from "@/lib/format"
 import type { OverviewData } from "@/lib/ops-types"
 import { cn } from "cn"
 
@@ -132,11 +133,30 @@ function NetworkExpected({ data }: { data: OverviewData }) {
   )
 }
 
+/** Channel and status cannot split merchant-day engine scores: say what the page shows instead. */
+function ScopeNote({ scope }: { scope: NonNullable<OverviewData["transaction_scope"]> }) {
+  const what = [scope.payment_channel && displayKey(scope.payment_channel), scope.transaction_status && `${displayKey(scope.transaction_status).toLowerCase()} transactions`]
+    .filter(Boolean)
+    .join(" · ")
+  return (
+    <Alert>
+      <FilterIcon />
+      <AlertTitle>
+        Showing the {fmtInt(scope.merchants)} merchant{scope.merchants === 1 ? "" : "s"} with {what} in this period
+      </AlertTitle>
+      <AlertDescription>
+        The AI engine scores each merchant-day as a whole, so the figures below cover these merchants' full activity, not only the selected channel or status. See Transactions for
+        figures limited to them.
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 export function DashboardPage() {
   const api = useApi()
   const { filters } = useFilters()
   const query = useQuery({
-    queryKey: ["ops-overview", filters.start_date, filters.end_date, filters.merchant_category],
+    queryKey: ["ops-overview", filters],
     queryFn: ({ signal }) => api.overview(filters, signal),
     placeholderData: keepPreviousData,
   })
@@ -148,7 +168,7 @@ export function DashboardPage() {
         description="How the payment network is doing and what needs attention"
         actions={<ExportReportButton />}
       >
-        <FilterBar context={d?.context} hide={["merchant_id", "payment_channel", "transaction_status", "source_split"]} />
+        <FilterBar context={d?.context} />
       </PageHeader>
       <StaleBanner query={query} />
       {query.isPending ? (
@@ -162,6 +182,7 @@ export function DashboardPage() {
       ) : (
         d && (
           <div className={cn("flex flex-col gap-5 transition-opacity", query.isFetching && "opacity-70")}>
+            {d.transaction_scope && <ScopeNote scope={d.transaction_scope} />}
             <SituationBanner data={d} />
             <Kpis data={d} />
             <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
