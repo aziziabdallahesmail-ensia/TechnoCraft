@@ -45,21 +45,11 @@ Merchant Support / Capacity \\
 
 \section{Impact matrix: cost of a miss versus a false alarm}
 
-The figures use the same assumptions as the \screen{Value case} screen (detailed in B3):
-123{,}000 DZD of payments at stake per incident-day, 1\,\% network revenue on payment
-value, 7 days before an unnoticed incident is reported, 3\,\% chance a merchant leaves
-after a missed incident, 60\,M DZD yearly payments per merchant, and 30 minutes of analyst
-review at 2{,}500 DZD/hour.
-
-\begin{itemize}
-  \item \textbf{Cost of a false alarm} $\approx$ 0.5\,h $\times$ 2{,}500 DZD = \textbf{1{,}250 DZD}
-        of analyst time, plus a needless merchant call.
-  \item \textbf{Cost of a missed incident} $\approx$ 7 days $\times$ 123{,}000 $\times$ 1\,\%
-        + 3\,\% $\times$ 60\,M $\times$ 1\,\% = \textbf{26{,}610 DZD} of network revenue,
-        before any reputational damage.
-  \item A miss therefore costs about \textbf{21 times} a false alarm. The platform must
-        favour catching incidents, as long as alerts stay credible.
-\end{itemize}
+With the \screen{Value case} assumptions (B3), a \textbf{false alarm} costs
+0.5\,h $\times$ 2{,}500 = \textbf{1{,}250 DZD} of analyst time, while a \textbf{missed
+incident} costs 7 days $\times$ 123{,}000 $\times$ 1\,\% + 3\,\% churn $\times$ 60\,M
+$\times$ 1\,\% = \textbf{26{,}610 DZD} of network revenue: a miss is about \textbf{21 times}
+worse, so the platform favours catching incidents while keeping alerts credible.
 
 \small
 \begin{longtable}{@{}L{3.0cm}L{4.9cm}L{3.1cm}L{1.8cm}L{2.5cm}@{}}
@@ -85,10 +75,9 @@ Days & 0.55 \\
 
 \section{Consequences in the product}
 
-\paragraph{Criticality levels.} Each flagged day has a score from 0 to 100. Days scoring at
-least 90 are \textbf{Critical}, at least 78 \textbf{High}, and every other flagged day is
-\textbf{Medium}. An episode takes the level of its worst day, so a long incident is not
-diluted by its quieter days.
+\paragraph{Criticality levels.} Flagged days scoring at least 90 (out of 100) are
+\textbf{Critical}, at least 78 \textbf{High}, otherwise \textbf{Medium}; an episode takes the
+level of its worst day.
 
 \paragraph{Alert filtering.} Because a false alarm is cheap but alert fatigue is not, only
 \textbf{Critical} episodes trigger an email to administrators. Each episode is emailed once,
@@ -96,13 +85,9 @@ and only if it is still recent (the last 2 days). High and Medium episodes stay 
 console but never interrupt anyone. The \screen{Network overview} switches to ``Action
 needed'' as soon as one critical episode or one network incident exists.
 
-\paragraph{Prioritisation.} The \screen{Triage queue} ranks incidents by
-\[
-\text{priority} = 100 \times (0.35\,\text{impact} + 0.25\,\text{urgency} +
-0.20\,\text{confidence} + 0.10\,\text{breadth} + 0.10\,\text{actionability}).
-\]
-Impact is the estimated DZD at stake;
-actionability comes from the table above. Interruptions and rejection spikes therefore
+\paragraph{Prioritisation.} The \screen{Triage queue} ranks incidents by priority = 35\,\%
+impact (DZD at stake) + 25\,\% urgency + 20\,\% confidence + 10\,\% breadth + 10\,\%
+actionability (table above). Interruptions and rejection spikes therefore
 rise to the top, ahead of amount surges of similar size.
 
 \paragraph{Evaluation trade-off.} With misses about 21 times more expensive, the threshold

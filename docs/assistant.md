@@ -1,3 +1,8 @@
+> **Deployment note.** The prototype calls a hosted Gemini model and is disabled by default.
+> The production target is a **local open-source LLM hosted at SATIM**, behind the same
+> read-only views and policy, so that no question or query result leaves SATIM's
+> infrastructure (Algerian data residency and banking secrecy).
+
 # Ask the dashboard
 
 The operator console includes a global read-only Q&A panel, backed by LangChain

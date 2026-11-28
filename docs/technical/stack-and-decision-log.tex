@@ -61,7 +61,7 @@ Four principles guided every choice:
 Versions are those pinned in the repository on 28 November 2026.
 
 \small
-\begin{longtable}{@{}L{2.6cm}L{4.1cm}L{10cm}@{}}
+\begin{longtable}{@{}L{2.6cm}L{4.0cm}L{9.5cm}@{}}
 \toprule
 \textbf{Layer} & \textbf{Choice} & \textbf{Justification} \\
 \midrule
@@ -121,7 +121,9 @@ Dashboard assistant &
 LangChain 1.5 + Google Gemini, sqlglot 30 &
 Answers questions in English, French and Darija. Generated SQL is parsed with sqlglot and
 runs under a dedicated read-only login that can only read approved views. Card data and raw
-source rows are not reachable (decision 22). Disabled by default. \\
+source rows are not reachable (decision 21). Disabled by default. The production
+target is a \textbf{local open-source LLM hosted at SATIM}, behind the same read-only
+views, so no question or result leaves SATIM's infrastructure. \\
 
 PDF report &
 ReportLab 5.1 &
@@ -167,7 +169,7 @@ records are in \texttt{docs/models/DECISION\_LOG.md}. Superseded decisions are k
 marked.
 
 \small
-\begin{longtable}{@{}L{0.6cm}L{2.0cm}L{11.3cm}L{2.6cm}@{}}
+\begin{longtable}{@{}L{0.6cm}L{2.0cm}L{10.6cm}L{2.5cm}@{}}
 \toprule
 \textbf{\#} & \textbf{Timestamp} & \textbf{Decision, evidence} \emph{(alternatives rejected)} &
 \textbf{Commit} \\
@@ -325,8 +327,8 @@ assistant. \emph{(Deterministic parser only.)} &
 
 22 & 2026-11-27 21:24 &
 \textbf{Network overview computed from the engine's merchant-day scores}, with the default
-anomaly source set to the engine artifacts. One live-detection test still assumes the
-database default and is tracked as open. &
+anomaly source set to the engine artifacts (the live-detection test was aligned with this
+default in entry 28). &
 \commit{b5ab54a} \\
 
 23 & 2026-11-27 21:51 &
@@ -361,6 +363,32 @@ channel; a note says so. The assistant panel became resizable, like the transact
 addresses, single-recipient messages are filtered less, and one bad address no longer blocks
 the others. \emph{(One message to all recipients.)} &
 \commit{87a47a9} \\
+
+\phase{Final integration}
+28 & 2026-11-28 02:32 &
+\textbf{Streaming simulation in a separate, disposable stack.} The official test
+transactions are replayed one by one through the real CDC pipeline, Feast and the detector,
+with their own PostgreSQL, Kafka and API, so the main database and the CSV and prediction
+files are never modified. It shows real-time processing to the jury.
+\emph{(Replay into the main database; animated mock-up.)} &
+\commit{963fd1a} \\
+
+29 & 2026-11-28 06:54 &
+\textbf{Restore the work a merge overwrote, without touching the simulation.} The
+simulation commit had reverted the overview filters, the resizable assistant panel and the
+download retry (entries 25--26) line for line; only that reverse change was re-applied. The
+simulation launcher also gained a fallback to \texttt{docker-compose}.
+\emph{(Rewrite the features; revert the whole simulation commit.)} &
+\commit{9ed5ef1} \\
+
+30 & 2026-11-28 07:31 &
+\textbf{Assistant: local open-source LLM at SATIM as the production target; extensions
+justified by decision speed.} Sending questions and query results to a hosted model
+conflicts with Algerian data residency and banking secrecy, so the hosted model stays a
+disabled-by-default prototype. Extensions are kept only if they shorten the path from a
+payment problem to an action (business justification in \texttt{docs/business/B5}).
+\emph{(Keep the hosted model; drop the assistant.)} &
+\commit{f3042c0} \\
 \end{longtable}
 \normalsize
 
@@ -368,8 +396,10 @@ the others. \emph{(One message to all recipients.)} &
 \begin{itemize}
   \item Email deliverability: alerts are sent from a Gmail account. Production should use a
         SATIM domain with SPF, DKIM and DMARC.
-  \item The live-detection test that assumes the \texttt{database} default (entry 22) must be
-        updated or the default revisited.
+  \item Dashboard assistant: replace the hosted model with a local open-source LLM before any
+        use on real SATIM data (data residency and banking secrecy).
+  \item Triage, forecast and network screens read the engine's exported results; a scheduled
+        engine re-run inside the platform would keep them refreshed with live data.
   \item The triage priority weights (entry 19, model D-015) should be calibrated with SATIM's
         impact matrix.
 \end{itemize}

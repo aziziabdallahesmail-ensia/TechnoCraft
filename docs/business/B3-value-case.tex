@@ -11,17 +11,8 @@ evaluation report and the final pitch.}
 For one year of incidents, each way of working (no monitoring, a 3$\sigma$ rule, the AI
 engine) has three costs:
 
-\begin{itemize}
-  \item \textbf{Revenue lost while incidents last.} Caught incidents last
-        \emph{detection delay + days to fix}; missed ones last \emph{days unnoticed}. Each
-        incident-day puts \emph{money at stake} at risk, of which SATIM earns the
-        \emph{network revenue rate}.
-  \item \textbf{Merchants lost (churn).} Each missed incident has a \emph{churn risk}; a
-        merchant who leaves takes its \emph{yearly payments} $\times$ revenue rate.
-  \item \textbf{Analyst time.} Every alert, true or false, is reviewed:
-        $\text{alerts} = \text{caught} / \text{precision}$, at \emph{time per alert}
-        $\times$ \emph{cost per hour}.
-\end{itemize}
+Three costs per year: \textbf{revenue lost} while incidents last, \textbf{merchants lost}
+(churn) after a missed incident, and \textbf{analyst time} for every alert, true or false.
 
 \[
 \text{Cost} = \underbrace{(\text{caught}\,(d + f) + \text{missed}\,u)\,L\,r}_{\text{revenue lost}}
@@ -74,17 +65,12 @@ every way of working shares:
         \textbf{1{,}250 DZD} of analyst time, whether it is real or false.
 \end{itemize}
 
-\paragraph{Step 2 --- split the 493 yearly incidents.} The detection method decides how
-many are \emph{caught} (incidents $\times$ recall) and how many are \emph{missed} (the
-rest). It also decides how many \emph{alerts} analysts review: caught incidents divided by
-precision, because with a precision of 0.28, only 28 alerts in 100 are real.
-
-\paragraph{Step 3 --- count the incident-days.} A caught incident lasts until it is fixed:
-detection delay $d$ + days to fix $f$. A missed incident lasts until it is noticed some other
-way: $u$ = 7 days.
-
-\paragraph{Step 4 --- price everything and add up.} Incident-days $\times$ 1{,}230 DZD,
-missed incidents $\times$ 18{,}000 DZD, alerts $\times$ 1{,}250 DZD.
+\paragraph{Steps 2--4 --- split, count, price.} The detection method splits the 493 yearly
+incidents into \emph{caught} (incidents $\times$ recall) and \emph{missed}, and sets the
+\emph{alerts} reviewed (caught / precision: at 0.28 precision only 28 alerts in 100 are
+real). A caught incident lasts detection delay $d$ + days to fix $f$; a missed one lasts
+$u$ = 7 days. Then incident-days $\times$ 1{,}230 DZD + missed $\times$ 18{,}000 DZD +
+alerts $\times$ 1{,}250 DZD.
 
 \small
 \begin{longtable}{@{}L{4.5cm}L{3.3cm}L{3.9cm}L{3.9cm}@{}}
@@ -107,28 +93,7 @@ Alerts reviewed (caught / precision) & 0 & 175 / 0.275 = 636 & 493 / 0.969 = 509
 \end{longtable}
 \normalsize
 
-Reading the table: with no monitoring every incident is missed, so it runs for 7 days and
-risks the merchant, and churn is the largest cost. The 3$\sigma$ rule catches a third of the
-incidents but raises 461 false alerts. The engine catches them all, on the same day, so
-lost revenue and churn almost disappear; what remains is one day of fixing per incident and
-the analyst time for 509 alerts. The \emph{saving} is the difference between two totals,
-13.12\,M $-$ 1.24\,M = 11.88\,M DZD per year.
-
-\section{Result: yearly cost of each way of working}
-
-\begin{center}
-\small
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-& \textbf{Revenue lost} & \textbf{Churn} & \textbf{Analyst time} & \textbf{Total} &
-\textbf{False alarms} \\
-\midrule
-No monitoring & 4.24\,M & 8.87\,M & 0 & \textbf{13.12\,M DZD} & --- \\
-3$\sigma$ rule & 3.17\,M & 5.73\,M & 0.80\,M & \textbf{9.69\,M DZD} & 461 \\
-AI engine & 0.61\,M & 0 & 0.64\,M & \textbf{1.24\,M DZD} & 16 \\
-\bottomrule
-\end{tabular}
-\end{center}
+\section{Result}
 
 \begin{itemize}
   \item The engine saves about \textbf{11.9\,M DZD per year} against no monitoring, and
@@ -143,22 +108,10 @@ AI engine & 0.61\,M & 0 & 0.64\,M & \textbf{1.24\,M DZD} & 16 \\
 
 \section{Which assumption matters?}
 
-Each assumption moved down and up by half (savings against no monitoring, base 11.9\,M DZD):
-
-\begin{center}
-\small
-\begin{tabular}{@{}lrr@{}}
-\toprule
-\textbf{Assumption} & \textbf{$-$50\,\%} & \textbf{+50\,\%} \\
-\midrule
-Network revenue per DZD & 5.6\,M & 18.1\,M \\
-Churn risk / yearly payments per merchant & 7.4\,M & 16.3\,M \\
-Money at stake per incident-day & 10.1\,M & 13.7\,M \\
-Days an unnoticed incident lasts & 9.8\,M & 14.0\,M \\
-Days to fix; analyst time; analyst cost & $\approx$12.2\,M & $\approx$11.6\,M \\
-\bottomrule
-\end{tabular}
-\end{center}
+Moving each assumption down and up by half changes the yearly saving (base 11.9\,M DZD)
+to: network revenue rate 5.6--18.1\,M; churn risk or merchant payments 7.4--16.3\,M; money at
+stake per incident-day 10.1--13.7\,M; days unnoticed 9.8--14.0\,M; days to fix, analyst time
+or cost $\approx$11.6--12.2\,M.
 
 The conclusion does not depend on the analyst assumptions: review time barely moves the
 result. It depends mostly on SATIM's revenue rate and on churn. \textbf{Even with every

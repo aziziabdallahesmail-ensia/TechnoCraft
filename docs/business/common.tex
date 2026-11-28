@@ -1,9 +1,9 @@
 % Shared preamble of the business deliverables (B1-B4). Compile each Bx file with pdflatex.
-\documentclass[11pt,a4paper]{article}
+\documentclass[10pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
-\usepackage[margin=2cm]{geometry}
+\usepackage[margin=1.7cm]{geometry}
 \usepackage{array,booktabs,longtable,tabularx}
 \usepackage[table]{xcolor}
 \usepackage{enumitem}
@@ -35,7 +35,7 @@
 
 \newenvironment{traceability}{%
   \section*{Traceability: what this document changed in the product}
-  \small
+  \footnotesize\renewcommand{\arraystretch}{1.1}
   \begin{longtable}{@{}L{4.4cm}L{5.4cm}L{6.3cm}@{}}
   \toprule
   \textbf{Decision in this document} & \textbf{Where it shows in the product} &
