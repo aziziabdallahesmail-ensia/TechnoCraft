@@ -21,12 +21,7 @@ Gemini receives questions, bounded context, approved schemas and bounded query
 results. LangSmith tracing is explicitly disabled, even when tracing environment
 variables are present.
 
-#> **Deployment note.** The prototype calls a hosted Gemini model and is disabled by default.
-> The production target is a **local open-source LLM hosted at SATIM**, behind the same
-> read-only views and policy, so that no question or query result leaves SATIM's
-> infrastructure (Algerian data residency and banking secrecy).
-
-# Configure
+## Configure
 
 The feature defaults to disabled; monitoring works without Gemini credentials.
 
@@ -56,12 +51,7 @@ uv run --env-file ../.env technocraft serve
 HTTP requests never create database objects or login credentials. Setting
 `ASSISTANT_ENABLED=false` and restarting the API disables Q&A without changing data.
 
-#> **Deployment note.** The prototype calls a hosted Gemini model and is disabled by default.
-> The production target is a **local open-source LLM hosted at SATIM**, behind the same
-> read-only views and policy, so that no question or query result leaves SATIM's
-> infrastructure (Algerian data residency and banking secrecy).
-
-# Data and execution boundaries
+## Data and execution boundaries
 
 - `assistant.activity`: approved canonical transaction fields, including cleaned
   rows pending publication. Duplicates and quarantined records are excluded.
@@ -102,12 +92,7 @@ handles paraphrases and mixed requests before database access. History and resul
 text are untrusted. Data answers require current-turn evidence IDs. Provider and
 database failures are sanitized. Results render as text, never generated HTML.
 
-#> **Deployment note.** The prototype calls a hosted Gemini model and is disabled by default.
-> The production target is a **local open-source LLM hosted at SATIM**, behind the same
-> read-only views and policy, so that no question or query result leaves SATIM's
-> infrastructure (Algerian data residency and banking secrecy).
-
-# API and validation
+## API and validation
 
 Both routes require the existing bearer token and return `Cache-Control: no-store`.
 The browser uses `/api`; configured CORS supports GET and POST.
