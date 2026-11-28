@@ -19,8 +19,10 @@ export interface OpsKpis {
 
 export interface OpsKpiSet {
   current: OpsKpis
-  previous: OpsKpis
+  /** Null when the data has no earlier period of equal length (see `comparison`). */
+  previous: OpsKpis | null
   change: Partial<Record<keyof OpsKpis, number | null>>
+  comparison?: { available: boolean; start_date: string; end_date: string; data_start: string }
 }
 
 export interface MapCell {

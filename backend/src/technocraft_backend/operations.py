@@ -5,7 +5,8 @@ here from ``artifacts/merchant_day_scores.csv`` (the engine's scored merchant-da
 systemic incidents and ``artifacts/insights/activity.json`` (hourly payment counts, see
 ``ml/pipeline/export_activity.py``). The web console only draws them.
 
-Periods default to the evaluation (test) period, the console's default view.
+Periods default to the evaluation (test) period, except on the overview, where "All data splits"
+means the whole dataset and a chosen split shows its own period.
 """
 
 from __future__ import annotations
@@ -71,12 +72,22 @@ def bounds() -> dict:
     }
 
 
-def period(start: date | None, end: date | None, split: str | None = None) -> tuple[str, str]:
-    """Chosen dates, else the chosen split's own period (historical or evaluation)."""
+def period(
+    start: date | None, end: date | None, split: str | None = None, *, unsplit: str = "test"
+) -> tuple[str, str]:
+    """Chosen dates, else the chosen split's own period.
+
+    ``train`` is the historical period, ``test`` the evaluation period. Without a split the
+    default is ``unsplit``: the evaluation period, or ``"all"`` for the whole dataset (the
+    overview's "All data splits").
+    """
     b = bounds()
     if not start and not end:
-        if split == "train":
+        chosen = split or unsplit
+        if chosen == "train":
             return b["train_start"], b["train_end"]
+        if chosen == "all":
+            return b["first"], b["last"]
         return b["test_start"], b["test_end"]
     s = start.isoformat() if start else b["first"]
     e = end.isoformat() if end else b["last"]
@@ -211,6 +222,30 @@ def _kpis(rows: pd.DataFrame) -> dict:
     }
 
 
+def _comparison(cur: dict, prev_rows: pd.DataFrame, p_start: str, p_end: str) -> dict:
+    """KPIs against the previous period of equal length, when the data covers it.
+
+    A period that starts at the beginning of the data (the historical period, the whole
+    dataset) has no earlier days: the comparison is then marked unavailable rather than
+    shown as a -100 % drop against an empty period.
+    """
+    prev_start, prev_end = previous(p_start, p_end)
+    first = bounds()["first"]
+    available = prev_start >= first
+    prev = _kpis(prev_rows) if available else None
+    return {
+        "current": cur,
+        "previous": prev,
+        "change": _change(cur, prev) if prev else dict.fromkeys(cur),
+        "comparison": {
+            "available": available,
+            "start_date": prev_start,
+            "end_date": prev_end,
+            "data_start": first,
+        },
+    }
+
+
 def _change(cur: dict, prev: dict) -> dict:
     out = {}
     for k, v in cur.items():
@@ -316,7 +351,7 @@ def overview(
     with matching transactions in the period (from the official transaction files, the same
     data the engine scored), and ``transaction_scope`` says so.
     """
-    p_start, p_end = period(start, end, split)
+    p_start, p_end = period(start, end, split, unsplit="all")
     if merchant_scope is None and (channel or status):
         merchant_scope = merchants_with(p_start, p_end, channel, status)
     rows = _slice(p_start, p_end, category, merchant, split, merchant_scope)
@@ -402,7 +437,7 @@ def overview(
         for inc in triage["incidents"]
         if inc.get("end", "") >= p_start
     ][:5]
-    cur, prev = _kpis(rows), _kpis(prev_rows)
+    cur = _kpis(rows)
     return {
         "context": context(p_start, p_end, category, merchant, split, channel, status),
         "transaction_scope": (
@@ -414,7 +449,7 @@ def overview(
             if merchant_scope is not None
             else None
         ),
-        "kpis": {"current": cur, "previous": prev, "change": _change(cur, prev)},
+        "kpis": _comparison(cur, prev_rows, p_start, p_end),
         "situation": _situation(rows, p_end, systemic, p_start),
         "daily": daily,
         "map": {
@@ -642,7 +677,7 @@ def merchant(merchant_id: str, start: date | None, end: date | None) -> dict | N
         }
     except ActivityUnavailable:
         pass
-    cur, prev = _kpis(rows), _kpis(prev_rows)
+    cur = _kpis(rows)
     health = _f(rows.health.iloc[-1], 1) if len(rows) else None
     return {
         "context": context(p_start, p_end),
@@ -650,7 +685,7 @@ def merchant(merchant_id: str, start: date | None, end: date | None) -> dict | N
         "category": rows.merchant_category.iloc[0] if len(rows) else None,
         "health": health,
         "status": _status(health),
-        "kpis": {"current": cur, "previous": prev, "change": _change(cur, prev)},
+        "kpis": _comparison(cur, prev_rows, p_start, p_end),
         "daily": daily,
         "episodes": episodes,
         "hour_day": hour_day,

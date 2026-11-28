@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/app-shell"
 import { CriticalityBadge } from "@/components/badges"
 import { FilterBar } from "@/components/filter-bar"
 import { Heatmap, HeatLegend, TipRow, type HeatScale } from "@/components/heatmap"
-import { KpiCard } from "@/components/kpi"
+import { compareWith, KpiCard } from "@/components/kpi"
 import { MerchantProfilePanel } from "@/components/merchant-profile"
 import { GlowCard } from "@/components/motion"
 import { ExpectedChart, ExpectedLegend } from "@/components/ops-charts"
@@ -187,8 +187,8 @@ export function MerchantDetailPage() {
     retry: (count, error) => (error as { kind?: string }).kind !== "not_found" && count < 2,
   })
   const d = query.data
-  const pct = (v: number | null | undefined) => (v === null || v === undefined ? null : v * 100)
-  const prev = d ? `previous ${d.daily.length} days` : undefined
+  const prev = d ? `previous ${d.daily.length} days` : ""
+  const cmp = (v: number | null | undefined) => compareWith(d?.kpis.comparison, v, () => prev, fmtDate)
 
   return (
     <>
@@ -248,10 +248,10 @@ export function MerchantDetailPage() {
         <>
           <StaleBanner query={query} />
           <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Merchant indicators">
-            <KpiCard index={0} icon={ActivityIcon} label="Transactions" value={d.kpis.current.transactions} format={fmtInt} change={pct(d.kpis.change.transactions)} previous={prev} />
-            <KpiCard index={1} icon={BanknoteIcon} label="Accepted value" value={d.kpis.current.accepted_value} format={(v) => `${fmtBigAmount(v)} DZD`} change={pct(d.kpis.change.accepted_value)} goodDirection="up" previous={prev} />
-            <KpiCard index={2} icon={PercentIcon} label="Rejection rate" value={d.kpis.current.rejection_rate} format={(v) => fmtPercent(v)} change={pct(d.kpis.change.rejection_rate)} goodDirection="down" previous={prev} />
-            <KpiCard index={3} icon={GridIcon} label="Unusual days" value={d.kpis.current.anomalous_days} format={fmtInt} change={pct(d.kpis.change.anomalous_days)} goodDirection="down" previous={prev} hint="Days flagged by the AI engine for this merchant." />
+            <KpiCard index={0} icon={ActivityIcon} label="Transactions" value={d.kpis.current.transactions} format={fmtInt} {...cmp(d.kpis.change.transactions)} />
+            <KpiCard index={1} icon={BanknoteIcon} label="Accepted value" value={d.kpis.current.accepted_value} format={(v) => `${fmtBigAmount(v)} DZD`} {...cmp(d.kpis.change.accepted_value)} goodDirection="up" />
+            <KpiCard index={2} icon={PercentIcon} label="Rejection rate" value={d.kpis.current.rejection_rate} format={(v) => fmtPercent(v)} {...cmp(d.kpis.change.rejection_rate)} goodDirection="down" />
+            <KpiCard index={3} icon={GridIcon} label="Unusual days" value={d.kpis.current.anomalous_days} format={fmtInt} {...cmp(d.kpis.change.anomalous_days)} goodDirection="down" hint="Days flagged by the AI engine for this merchant." />
           </section>
 
           <GlowCard index={1}>

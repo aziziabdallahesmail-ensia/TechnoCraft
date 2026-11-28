@@ -81,7 +81,7 @@ Data is kept in the Docker volumes `technocraft_postgres-data` and `technocraft_
 
 ## 2. Web console: features
 
-All numbers on screen are computed by the backend; the frontend computes no metrics of its own. The anomaly-facing screens (Overview, Anomalies, Network incidents, Merchants, Forecast, Value case) read the AI engine's stored results (`DETECTION_RESULTS_SOURCE=artifacts`, the default), which cover 1 Sep – 13 Nov 2026 including the evaluation period; their default view is the evaluation period (25 Oct – 13 Nov). Transactions, Profiling and the chat assistant read the live database.
+All numbers on screen are computed by the backend; the frontend computes no metrics of its own. The anomaly-facing screens (Overview, Anomalies, Network incidents, Merchants, Forecast, Value case) read the AI engine's stored results (`DETECTION_RESULTS_SOURCE=artifacts`, the default), which cover 1 Sep – 13 Nov 2026 including the evaluation period; on the Overview and Anomalies screens, "All data splits" shows the whole period, "Historical (train)" 1 Sep – 24 Oct and "Evaluation (test)" 25 Oct – 13 Nov, while the other engine screens default to the evaluation period. Indicators are compared with the previous period of equal length when the data covers it; for a period that starts with the data, the cards say there is no earlier data. Transactions, Profiling and the chat assistant read the live database.
 
 | # | Feature | Where | Backend endpoints |
 | --- | --- | --- | --- |
