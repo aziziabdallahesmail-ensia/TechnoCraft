@@ -26,6 +26,55 @@ PostgreSQL logical replication omits generated columns; explicit exclusion also
 keeps incremental snapshot queries aligned with Debezium's schema. The cleaner
 derives the day from `transaction_date`.
 
+## Module interactions
+
+```mermaid
+flowchart LR
+    Source[PostgreSQL source tables] -->|logical replication| CDC[Debezium / Kafka Connect]
+    CDC --> Kafka[Kafka topics]
+    Kafka --> Worker[Preprocessing worker]
+    Worker --> Pipeline[PostgreSQL pipeline tables]
+    Worker --> Feast[Feast features]
+    Pipeline --> Profiling[Profiling worker]
+    Feast --> Detection[Detection worker / ML engine]
+    Pipeline --> Detection
+    Profiling --> Pipeline
+    Detection --> Pipeline
+    Detection --> Alerts[Alert dispatch / SMTP]
+    UI[React console] -->|nginx /api proxy| API[FastAPI]
+    API --> Pipeline
+    API --> Feast
+    API --> Assistant[Assistant / restricted views]
+    Assistant --> Pipeline
+```
+
+1. Initialization creates schemas and registers the connector. Debezium snapshots the
+   source tables, then captures committed changes into Kafka.
+2. The preprocessing worker validates and deduplicates events, persists results in
+   PostgreSQL, publishes features to Feast, and commits Kafka offsets after publication.
+3. Profiling reads canonical data and publishes cluster snapshots. Detection consumes
+   model-compatible features, publishes anomaly results and dispatches critical alerts.
+4. The console calls authenticated FastAPI routes through nginx. Routes read pipeline
+   results and features; the optional assistant uses restricted views for its queries.
+   Detection may instead serve stored artifacts when `DETECTION_RESULTS_SOURCE=artifacts`.
+
+## Chosen stack and rationale
+
+| Technology | Role and reason for choosing it |
+| --- | --- |
+| PostgreSQL | Source, pipeline state and Feast storage in one transactional database; logical replication supports change capture and persisted state supports recovery. |
+| Debezium, Kafka Connect and Kafka | Capture an initial snapshot and subsequent source changes, retain a replayable event stream, and decouple ingestion from processing. |
+| Python, FastAPI, SQLModel and Pydantic | Share the data and ML ecosystem across workers and API; typed contracts validate requests while SQLModel separates monitoring queries from routes. |
+| Feast | Version and serve consistent historical and online features for preprocessing and detection. |
+| React, TypeScript, Vite and nginx | Provide a typed operator interface, a fast development server, and a single-origin `/api` proxy in the deployed console. |
+| ML engine and tslearn | The anomaly engine produces merchant-day scores and explanations; separate tslearn profiling groups similar activity patterns without blocking API requests. |
+| Docker Compose and uv | Run the local services in dependency order with persistent volumes; locked Python dependencies and separate worker images keep environments reproducible. |
+| LangChain and Gemini (optional) | Support operational questions through guarded tools and restricted database views; see [assistant.md](assistant.md) for the access boundaries. |
+| SMTP / Mailpit | Deliver critical anomaly notifications; local Mailpit captures development mail for inspection. |
+
+The decision log records alternatives and conditions for revisiting key choices; see
+[decision-log.md](decision-log.md).
+
 ## Local database and startup
 
 Docker PostgreSQL is the default source and storage for pipeline state and all
