@@ -86,29 +86,13 @@ def previous(start: str, end: str) -> tuple[str, str]:
     )
 
 
-def context(
-    start: str,
-    end: str,
-    category: str | None = None,
-    merchant: str | None = None,
-    split: str | None = None,
-    channel: str | None = None,
-    status: str | None = None,
-) -> dict:
+def context(start: str, end: str, category: str | None = None) -> dict:
     """Same shape as the database ``Context`` so the console's filter bar works unchanged."""
     b = bounds()
     return {
         "version": "engine",
         "timezone": "Africa/Algiers",
-        "filters": {
-            "start_date": start,
-            "end_date": end,
-            "merchant_category": category,
-            "merchant_id": merchant,
-            "source_split": split,
-            "payment_channel": channel,
-            "transaction_status": status,
-        },
+        "filters": {"start_date": start, "end_date": end, "merchant_category": category},
         "coverage": {"start_date": b["first"], "end_date": b["last"]},
         "test_period": {"start_date": b["test_start"], "end_date": b["test_end"]},
         "freshness": {
@@ -122,73 +106,14 @@ def context(
     }
 
 
-def _slice(
-    start: str,
-    end: str,
-    category: str | None = None,
-    merchant: str | None = None,
-    split: str | None = None,
-    merchants: set[str] | None = None,
-):
+def _slice(start: str, end: str, category: str | None = None, merchant: str | None = None):
     s = insights.scores()
     s = s[(s.date_str >= start) & (s.date_str <= end)]
     if category:
         s = s[s.merchant_category == category]
     if merchant:
         s = s[s.merchant_id == merchant]
-    if split:
-        s = s[s.split == split]
-    if merchants is not None:
-        s = s[s.merchant_id.isin(merchants)]
     return s
-
-
-# Official transaction files (both splits), read for merchant-level channel/status scoping.
-# Only these columns are loaded: card identifiers never enter this module.
-TRANSACTION_FILES = ("X_train_transactions.csv", "X_test_transactions.csv")
-MISSING = "__MISSING__"  # the console's value for an unrecorded channel or status
-
-
-@lru_cache(maxsize=2)
-def _read_transactions(_stamp: tuple) -> pd.DataFrame:
-    frames = [
-        pd.read_csv(
-            ml_config.DATA_DIR / name,
-            usecols=["merchant_id", "transaction_date", "payment_channel", "transaction_status"],
-            dtype=str,
-            keep_default_na=False,
-        )
-        for name in TRANSACTION_FILES
-        if (ml_config.DATA_DIR / name).is_file()
-    ]
-    tx = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    if tx.empty:
-        return pd.DataFrame(columns=["merchant_id", "day", "channel", "status"])
-    return pd.DataFrame(
-        {
-            "merchant_id": tx.merchant_id,
-            "day": tx.transaction_date.str[:10],
-            "channel": tx.payment_channel.str.strip().replace("", MISSING),
-            "status": tx.transaction_status.str.strip().replace("", MISSING),
-        }
-    )
-
-
-def merchants_with(
-    start: str, end: str, channel: str | None = None, status: str | None = None
-) -> set[str]:
-    """Merchants with at least one transaction of this channel/status in the period."""
-    stamp = tuple(
-        int((ml_config.DATA_DIR / n).stat().st_mtime) if (ml_config.DATA_DIR / n).is_file() else 0
-        for n in TRANSACTION_FILES
-    )
-    tx = _read_transactions(stamp)
-    tx = tx[(tx.day >= start) & (tx.day <= end)]
-    if channel:
-        tx = tx[tx.channel == channel]
-    if status:
-        tx = tx[tx.status == status]
-    return set(tx.merchant_id.unique())
 
 
 def _kpis(rows: pd.DataFrame) -> dict:
@@ -291,29 +216,10 @@ def _situation(rows: pd.DataFrame, end: str, systemic: list[dict], start: str) -
     return {"level": level, "headline": headline, "details": details}
 
 
-def overview(
-    start: date | None,
-    end: date | None,
-    category: str | None = None,
-    merchant: str | None = None,
-    split: str | None = None,
-    *,
-    channel: str | None = None,
-    status: str | None = None,
-    merchant_scope: set[str] | None = None,
-) -> dict:
-    """Network overview from the engine's merchant-day scores.
-
-    A merchant-day score covers all of a merchant's payments, so payment channel and
-    transaction status cannot split it. With those filters the overview covers the merchants
-    with matching transactions in the period (from the official transaction files, the same
-    data the engine scored), and ``transaction_scope`` says so.
-    """
+def overview(start: date | None, end: date | None, category: str | None = None) -> dict:
     p_start, p_end = period(start, end)
-    if merchant_scope is None and (channel or status):
-        merchant_scope = merchants_with(p_start, p_end, channel, status)
-    rows = _slice(p_start, p_end, category, merchant, split, merchant_scope)
-    prev_rows = _slice(*previous(p_start, p_end), category, merchant, split, merchant_scope)
+    rows = _slice(p_start, p_end, category)
+    prev_rows = _slice(*previous(p_start, p_end), category)
     alpha = _alpha()
     holidays = _holidays()
     days = sorted(rows.date_str.unique())
@@ -395,16 +301,7 @@ def overview(
     ][:5]
     cur, prev = _kpis(rows), _kpis(prev_rows)
     return {
-        "context": context(p_start, p_end, category, merchant, split, channel, status),
-        "transaction_scope": (
-            {
-                "payment_channel": channel,
-                "transaction_status": status,
-                "merchants": len(merchant_scope),
-            }
-            if merchant_scope is not None
-            else None
-        ),
+        "context": context(p_start, p_end, category),
         "kpis": {"current": cur, "previous": prev, "change": _change(cur, prev)},
         "situation": _situation(rows, p_end, systemic, p_start),
         "daily": daily,

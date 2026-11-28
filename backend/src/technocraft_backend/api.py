@@ -68,6 +68,29 @@ def create_app(
         openapi_url=None,
     )
     authenticate = authentication(settings)
+    if settings.simulation_id:
+        from .simulation import simulation_router
+
+        app.include_router(simulation_router(settings, database, authenticate))
+
+        @app.middleware("http")
+        async def simulation_boundary(request, call_next):
+            # Saved insight/report routes can expose future evaluation results.
+            path = request.url.path
+            if not (
+                path.startswith("/simulation/")
+                or path in ("/healthz", "/auth/me", "/pipeline/status", "/detection/status")
+                or path.startswith("/anomalies")
+                and "/xai" not in path
+                and "/root-cause" not in path
+            ):
+                return JSONResponse(
+                    status_code=404, content={"detail": "Unavailable in simulation"}
+                )
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
     app.include_router(monitoring_router(settings, analytics_database, authenticate))
     app.include_router(profiling_router(settings, analytics_database, authenticate))
     app.include_router(assistant_router(assistant, authenticate))

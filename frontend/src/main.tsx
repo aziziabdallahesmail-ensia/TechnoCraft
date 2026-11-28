@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ApiError } from "@/lib/api"
 import { AuthProvider } from "@/lib/auth"
+import { SimulationApp } from "@/pages/simulation"
 
 // After a redeploy, an open tab still references the old build's page chunks,
 // which no longer exist. Reload once to pick up the new build instead of
@@ -32,7 +33,11 @@ const queryClient = new QueryClient({
       staleTime: 20_000,
       refetchOnWindowFocus: true,
       // Never retry client errors (401/404/422); retry transient failures twice.
-      retry: (count, error) => !(error instanceof ApiError && ["unauthorized", "not_found", "invalid"].includes(error.kind)) && count < 2,
+      retry: (count, error) =>
+        !(
+          error instanceof ApiError &&
+          ["unauthorized", "not_found", "invalid"].includes(error.kind)
+        ) && count < 2,
     },
   },
 })
@@ -41,12 +46,16 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider defaultTheme="dark" storageKey="satim.theme">
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <TooltipProvider>
-            <App />
-            <Toaster richColors position="bottom-right" />
-          </TooltipProvider>
-        </AuthProvider>
+        {import.meta.env.VITE_SIMULATION === "true" ? (
+          <SimulationApp />
+        ) : (
+          <AuthProvider>
+            <TooltipProvider>
+              <App />
+              <Toaster richColors position="bottom-right" />
+            </TooltipProvider>
+          </AuthProvider>
+        )}
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>

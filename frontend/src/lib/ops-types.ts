@@ -31,8 +31,6 @@ export interface MapCell {
 
 export interface OverviewData {
   context: OpsContext
-  /** Set when channel/status filters narrowed the page to merchants with matching transactions. */
-  transaction_scope: { payment_channel: string | null; transaction_status: string | null; merchants: number } | null
   kpis: OpsKpiSet
   situation: { level: "calm" | "watch" | "incident"; headline: string; details: string[] }
   daily: { date: string; actual: number; expected: number | null; low: number | null; high: number | null; flagged_merchants: number; holiday: string | null }[]

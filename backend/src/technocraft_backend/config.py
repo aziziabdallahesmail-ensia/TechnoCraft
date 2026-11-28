@@ -43,6 +43,7 @@ class Settings:
     smtp_security: str = "starttls"
     alert_sender: str = "SATIM Monitor <alerts@satim.local>"
     console_url: str = "http://127.0.0.1:8080"
+    simulation_id: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -85,6 +86,7 @@ class Settings:
         if smtp_security not in ("starttls", "ssl", "none"):
             raise UserError("SMTP_SECURITY must be starttls, ssl or none")
         return cls(
+            simulation_id=os.environ.get("SIMULATION_ID", ""),
             database_url=database_url,
             api_token=api_token,
             version=version,

@@ -4,13 +4,13 @@ import {
   ArrowLeftRightIcon,
   ChevronRightIcon,
   CopyIcon,
+  GripVerticalIcon,
   StoreIcon,
 } from "lucide-react"
 import * as React from "react"
 import { Link } from "react-router"
 
 import { QualityFlags, StatusBadge } from "@/components/badges"
-import { ResizeHandle, usePanelWidth } from "@/components/panel-resize"
 import { ErrorState } from "@/components/states"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -56,10 +56,80 @@ function Row({
 /* Resizable width                                                     */
 /* ------------------------------------------------------------------ */
 
-const PANEL_SIZE = {
-  storageKey: "satim.transaction-panel-width",
-  defaultWidth: 560,
-  minWidth: 380,
+const WIDTH_KEY = "satim.transaction-panel-width"
+const DEFAULT_WIDTH = 560
+const MIN_WIDTH = 380
+
+function readWidth() {
+  try {
+    const value = Number(localStorage.getItem(WIDTH_KEY))
+    return value >= MIN_WIDTH ? value : DEFAULT_WIDTH
+  } catch {
+    return DEFAULT_WIDTH
+  }
+}
+
+function usePanelWidth() {
+  const [width, setWidth] = React.useState(readWidth)
+  const save = React.useCallback((value: number) => {
+    const next = Math.round(
+      Math.max(MIN_WIDTH, Math.min(value, window.innerWidth * 0.92))
+    )
+    setWidth(next)
+    try {
+      localStorage.setItem(WIDTH_KEY, String(next))
+    } catch {
+      // not remembered in private mode
+    }
+  }, [])
+  return [width, save] as const
+}
+
+/** Drag handle on the panel's left edge (mouse, touch and keyboard). */
+function ResizeHandle({
+  width,
+  onResize,
+}: {
+  width: number
+  onResize: (width: number) => void
+}) {
+  const [dragging, setDragging] = React.useState(false)
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize panel: drag, or use the left and right arrow keys. Double-click to reset."
+      aria-valuenow={width}
+      aria-valuemin={MIN_WIDTH}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset"
+      className="group/resize absolute inset-y-0 left-0 z-10 hidden w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none select-none sm:flex"
+      onPointerDown={(event) => {
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        setDragging(true)
+      }}
+      onPointerMove={(event) => {
+        if (dragging) onResize(window.innerWidth - event.clientX)
+      }}
+      onPointerUp={(event) => {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+        setDragging(false)
+      }}
+      onDoubleClick={() => onResize(DEFAULT_WIDTH)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") onResize(width + 40)
+        if (event.key === "ArrowRight") onResize(width - 40)
+      }}
+    >
+      <span
+        className={`h-full w-0.5 transition-colors group-hover/resize:bg-primary group-focus-visible/resize:bg-primary ${dragging ? "bg-primary" : "bg-transparent"}`}
+      />
+      <span className="absolute top-1/2 flex h-10 w-4 -translate-y-1/2 items-center justify-center rounded-md border bg-popover text-muted-foreground shadow-sm group-hover/resize:text-foreground">
+        <GripVerticalIcon className="size-3.5" />
+      </span>
+    </div>
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -199,7 +269,7 @@ export function TransactionSheet({
   onClose: () => void
 }) {
   const api = useApi()
-  const [width, setWidth] = usePanelWidth(PANEL_SIZE)
+  const [width, setWidth] = usePanelWidth()
   const detail = useQuery({
     queryKey: ["transaction", id],
     queryFn: ({ signal }) => api.transaction(id as number, signal),
@@ -221,7 +291,7 @@ export function TransactionSheet({
         className="gap-0 overflow-visible data-[side=right]:w-full data-[side=right]:sm:w-(--panel-w) data-[side=right]:sm:max-w-none"
         style={{ ["--panel-w" as string]: `${width}px` }}
       >
-        <ResizeHandle width={width} onResize={setWidth} {...PANEL_SIZE} />
+        <ResizeHandle width={width} onResize={setWidth} />
         <div className="@container/panel flex min-h-0 flex-1 flex-col overflow-y-auto">
           <SheetHeader className="border-b">
             <SheetTitle className="flex items-center gap-2 text-lg">

@@ -279,7 +279,9 @@ def test_live_api_results_are_atomic_versioned_and_never_csv_fallback(detection_
     from technocraft_backend.detection_worker import save_result
 
     store, _ = detection_store
-    settings = Settings(store.pool.conninfo, "private-detection-test-token")
+    settings = Settings(
+        store.pool.conninfo, "private-detection-test-token", detection_results_source="database"
+    )
     monkeypatch.setattr(
         detection_results, "completed_day", lambda **_: datetime(2026, 10, 24).date()
     )

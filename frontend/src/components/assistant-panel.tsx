@@ -8,7 +8,6 @@ import {
 import * as React from "react"
 import { Link } from "react-router"
 
-import { ResizeHandle, usePanelWidth } from "@/components/panel-resize"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -168,18 +167,10 @@ function Answer({
   )
 }
 
-// Same drag-to-resize behaviour as the transaction panel; the width is remembered separately.
-const PANEL_SIZE = {
-  storageKey: "satim.assistant-panel-width",
-  defaultWidth: 480,
-  minWidth: 360,
-}
-
 /** Mounted above routed pages: history survives navigation and never enters browser storage. */
 export function AssistantPanel() {
   const api = useApi()
   const [open, setOpen] = React.useState(false)
-  const [width, setWidth] = usePanelWidth(PANEL_SIZE)
   const [question, setQuestion] = React.useState("")
   const [exchanges, setExchanges] = React.useState<Exchange[]>([])
   const [busy, setBusy] = React.useState(false)
@@ -263,11 +254,7 @@ export function AssistantPanel() {
         <span className="hidden sm:inline">Ask the dashboard</span>
         <span className="sr-only sm:hidden">Ask the dashboard</span>
       </SheetTrigger>
-      <SheetContent
-        className="gap-0 overflow-visible data-[side=right]:w-full data-[side=right]:sm:w-(--panel-w) data-[side=right]:sm:max-w-none"
-        style={{ ["--panel-w" as string]: `${width}px` }}
-      >
-        <ResizeHandle width={width} onResize={setWidth} {...PANEL_SIZE} />
+      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]">
         <SheetHeader className="shrink-0 border-b pr-12">
           <SheetTitle>Ask the dashboard</SheetTitle>
           <SheetDescription>

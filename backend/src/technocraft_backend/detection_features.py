@@ -58,11 +58,13 @@ class DetectionFeatures:
         if initialize:
             self.store.apply([entity, *self.views.values()])
 
-    def publish(self, run_id, tx, days):
+    def publish(self, run_id, tx, days, *, stop=None):
         stamp = datetime.now(UTC)
         entities = {}
         with self.db.connection() as conn:
             for kind, frame in (("transaction", tx), ("day", days)):
+                if stop and stop.is_set():
+                    raise InterruptedError("Detection stopping")
                 rows = []
                 keys = []
                 for i, payload in enumerate(frame.to_dict("records")):
@@ -70,19 +72,24 @@ class DetectionFeatures:
                     keys.append(key)
                     rows.append((key, run_id, kind, stamp, Jsonb(json_safe(payload))))
                 with conn.cursor() as cursor:
-                    cursor.executemany(
-                        "insert into feast_offline.detection_features_v1 "
-                        "(row_key,run_id,kind,event_timestamp,payload) values (%s,%s,%s,%s,%s)",
-                        rows,
-                    )
+                    for start in range(0, len(rows), 500):
+                        if stop and stop.is_set():
+                            raise InterruptedError("Detection stopping")
+                        cursor.executemany(
+                            "insert into feast_offline.detection_features_v1 "
+                            "(row_key,run_id,kind,event_timestamp,payload) values (%s,%s,%s,%s,%s)",
+                            rows[start : start + 500],
+                        )
                 entities[kind] = pd.DataFrame({"row_key": keys, "event_timestamp": stamp})
         return entities
 
-    def historical(self, kind, entities):
+    def historical(self, kind, entities, *, stop=None):
         types = DAY_TYPES if kind == "day" else TX_TYPES
         references = [f"{self.views[kind].name}:{key}" for key in [*types, "present"]]
         parts = []
         for start in range(0, len(entities), 2500):
+            if stop and stop.is_set():
+                raise InterruptedError("Detection stopping")
             entity_chunk = entities.iloc[start : start + 2500]
             retrieved = self.store.get_historical_features(
                 entity_df=entity_chunk, features=references

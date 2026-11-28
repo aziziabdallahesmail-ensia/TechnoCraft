@@ -352,17 +352,7 @@ export function createApi(token: string | null) {
         signal
       ),
     overview: (filters: ActivityFilters, signal?: AbortSignal) =>
-      get<OverviewData>(
-        "/ops/overview",
-        {
-          ...ops(filters, true),
-          merchant_id: filters.merchant_id,
-          source_split: filters.source_split,
-          payment_channel: filters.payment_channel,
-          transaction_status: filters.transaction_status,
-        },
-        signal
-      ),
+      get<OverviewData>("/ops/overview", ops(filters, true), signal),
     rootCause: (filters: ActivityFilters, day: string | null, signal?: AbortSignal) =>
       get<RootCauseData>("/ops/root-cause", { ...ops(filters), ...(day ? { day } : {}) }, signal),
     merchantDirectory: (filters: ActivityFilters, signal?: AbortSignal) =>

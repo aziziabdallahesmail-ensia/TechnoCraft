@@ -24,6 +24,17 @@ def latest(session, version):
     )
 
 
+def target_day(session, settings):
+    if settings.simulation_id:
+        row = first(
+            session,
+            "select target_cutoff from simulation.run where id=:id",
+            id=settings.simulation_id,
+        )
+        return row["target_cutoff"] if row else None
+    return completed_day(grace_seconds=settings.detection_grace_seconds)
+
+
 def status(session, settings):
     run = latest(session, settings.version)
     revision = first(
@@ -41,12 +52,12 @@ def status(session, settings):
         "select cutoff,checksum from pipeline.detection_references where version=:version",
         version=settings.version,
     )
-    target = completed_day(grace_seconds=settings.detection_grace_seconds)
+    target = target_day(session, settings)
     pending = (
         revision is None
         or run is None
         or revision["revision"] > run["revision"]
-        or run["cutoff"] < target
+        or (target is not None and run["cutoff"] < target)
     )
     alive = (
         worker is not None
@@ -104,7 +115,7 @@ def transaction(session, settings, source_id):
     )
     run = latest(session, settings.version)
     state = "pending"
-    target = completed_day(grace_seconds=settings.detection_grace_seconds)
+    target = target_day(session, settings)
     if source["source_split"] == "test":
         state = "evaluation_only"
     elif (
@@ -116,7 +127,7 @@ def transaction(session, settings, source_id):
         )
     ):
         state = "reference_update_required"
-    elif source["day"] and source["day"] > target:
+    elif source["day"] and (target is None or source["day"] > target):
         state = "awaiting_day_close"
     elif run:
         coverage = first(
@@ -130,7 +141,9 @@ def transaction(session, settings, source_id):
             "select revision from pipeline.detection_revisions where version=:version",
             version=settings.version,
         )
-        if coverage and (not revision or revision["revision"] <= run["revision"]):
+        if coverage and (
+            settings.simulation_id or not revision or revision["revision"] <= run["revision"]
+        ):
             state = coverage["state"]
     day = None
     if state == "evaluated" and run:

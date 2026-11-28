@@ -257,7 +257,11 @@ def triage(as_of: date | None = None) -> dict:
             inc[key] = _num(inc.get(key))
         rc = _rootcause() or {}
         explained = (rc.get("incidents") or {}).get(inc["incident_id"]) or next(
-            (rc.get("episodes", {}).get(e) for e in inc.get("episodes", []) if e in rc.get("episodes", {})),
+            (
+                rc.get("episodes", {}).get(e)
+                for e in inc.get("episodes", [])
+                if e in rc.get("episodes", {})
+            ),
             None,
         )
         inc["root_cause_ai"] = _rc_summary(explained)
@@ -288,7 +292,9 @@ def network() -> dict:
         incidents.append(
             {
                 **inc,
-                "root_cause_ai": _rc_summary(((_rootcause() or {}).get("incidents") or {}).get(inc["incident_id"]), 4),
+                "root_cause_ai": _rc_summary(
+                    ((_rootcause() or {}).get("incidents") or {}).get(inc["incident_id"]), 4
+                ),
                 "flagged_merchants": sorted(rows.merchant_id.unique().tolist()),
                 "anomaly_ids": sorted(rows.episode_id.dropna().unique().tolist()),
             }

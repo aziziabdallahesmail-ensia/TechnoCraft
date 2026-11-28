@@ -36,6 +36,8 @@ def worker_group(version):
 
 def execute(inputs, run_id, lease=None, stop=None):
     """A child cannot mutate the supervisor's ML configuration or artifact files."""
+    if stop and stop.is_set():
+        raise InterruptedError("Detection stopping")
     with tempfile.TemporaryDirectory(prefix="technocraft-detection-") as directory:
         source, target = Path(directory) / "inputs.pkl", Path(directory) / "results.pkl"
         with source.open("wb") as file:
@@ -138,6 +140,11 @@ def save_result(store, run_id, revision, coverage, result, *, lease=None):
 
 
 def cycle(settings, store, features, *, lease=None, stop=None, now=None, evaluator=execute):
+    def check_stop():
+        if stop and stop.is_set():
+            raise InterruptedError("Detection stopping")
+
+    check_stop()
     source = source_snapshot(store, settings.version)
     if source is None:
         return {"state": "catching_up"}
@@ -163,7 +170,9 @@ def cycle(settings, store, features, *, lease=None, stop=None, now=None, evaluat
         ).fetchone()
     if previous:
         return {"state": "unchanged", "run_id": str(previous["id"])}
+    check_stop()
     tx, days, labels, reports, coverage = prepare(rows, reference, cutoff)
+    check_stop()
     run_id = uuid.uuid4()
     with store.connection() as conn:
         conn.execute(
@@ -173,18 +182,21 @@ def cycle(settings, store, features, *, lease=None, stop=None, now=None, evaluat
             (run_id, settings.version, revision, cutoff, fingerprint, Jsonb(lineage)),
         )
     try:
-        entities = features.publish(run_id, tx, days)
+        options = {"stop": stop} if stop is not None else {}
+        entities = features.publish(run_id, tx, days, **options)
+        check_stop()
         # These are the actual inference inputs, not a validation-only Feast lookup.
         from .ml.pipeline.inputs import ModelInputs
 
         inputs = ModelInputs(
-            features.historical("transaction", entities["transaction"]),
-            features.historical("day", entities["day"]),
+            features.historical("transaction", entities["transaction"], **options),
+            features.historical("day", entities["day"], **options),
             labels,
             cleaning=reports,
             lineage=lineage,
         )
         result = evaluator(inputs, run_id, lease, stop)
+        check_stop()
         if lease is not None:
             lease.execute("select 1")
         save_result(store, run_id, revision, coverage, result, lease=lease)
