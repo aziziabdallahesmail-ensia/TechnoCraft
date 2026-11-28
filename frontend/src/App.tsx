@@ -59,7 +59,6 @@ const router = createBrowserRouter([
           { path: "network", lazy: async () => ({ Component: (await import("@/pages/network")).NetworkPage }) },
           { path: "forecast", lazy: async () => ({ Component: (await import("@/pages/forecast")).ForecastPage }) },
           { path: "value-case", lazy: async () => ({ Component: (await import("@/pages/value-case")).ValueCasePage }) },
-          { path: "model", lazy: async () => ({ Component: (await import("@/pages/model-lab")).ModelLabPage }) },
           { path: "alerts", lazy: async () => ({ Component: (await import("@/pages/alerts")).AlertsPage }) },
           { path: "system", lazy: async () => ({ Component: (await import("@/pages/system")).SystemPage }) },
           { path: "*", element: <NotFound /> },

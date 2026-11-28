@@ -209,6 +209,8 @@ class Anomaly(Schema):
 
     ``anomaly_type`` uses the official taxonomy; ``engine_signal`` keeps the engine's
     finer signal code. ``score`` is the engine's 0-100 score divided by 100.
+    ``type_confidence`` / ``type_scores`` come from ``anomaly_typing`` (share of the
+    incident's detector evidence per type); ``type_runner_up`` is set for mixed incidents.
     """
 
     id: str
@@ -217,6 +219,10 @@ class Anomaly(Schema):
     anomaly_type: AnomalyType
     score: float
     criticality: Criticality
+    # predicted over the whole incident: share of detector evidence per official type
+    type_confidence: float | None = None
+    type_scores: dict[AnomalyType, float] | None = None
+    type_runner_up: AnomalyType | None = None
     engine_signal: str | None = None
     days: int | None = None
     merchant_category: str | None = None

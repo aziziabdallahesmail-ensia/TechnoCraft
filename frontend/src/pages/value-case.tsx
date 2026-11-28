@@ -27,7 +27,7 @@ interface Assumptions {
 }
 
 interface Method {
-  key: "none" | "naive" | "engine"
+  key: "none" | "engine"
   label: string
   recall: number
   precision: number
@@ -74,15 +74,13 @@ function defaults(v: ValueCaseInputs): Assumptions {
 
 function methods(v: ValueCaseInputs): Method[] {
   const e = v.detection.engine
-  const n = v.detection.three_sigma
   return [
     { key: "none", label: "No monitoring", recall: 0, precision: 1, delay: 0 },
-    { key: "naive", label: "Simple 3-sigma rule", recall: n.recall ?? 0, precision: n.precision ?? 1, delay: n.mean_detection_delay_days ?? 1 },
     { key: "engine", label: "AI engine", recall: e.recall ?? 0, precision: e.precision ?? 1, delay: e.mean_detection_delay_days ?? 0 },
   ]
 }
 
-const METHOD_COLOR = { none: "var(--muted-foreground)", naive: "var(--chart-4)", engine: "var(--chart-1)" }
+const METHOD_COLOR = { none: "var(--muted-foreground)", engine: "var(--chart-1)" }
 
 // ------------------------------------------------------------------ view
 function Slider({ field, value, onChange }: { field: (typeof FIELDS)[number]; value: number; onChange: (v: number) => void }) {
@@ -149,7 +147,7 @@ function CostBars({ rows }: { rows: { method: Method; cost: ReturnType<typeof ye
 }
 
 function Sensitivity({ a, m }: { a: Assumptions; m: Method[] }) {
-  const saving = (x: Assumptions) => yearlyCost(x, m[0]).total - yearlyCost(x, m[2]).total
+  const saving = (x: Assumptions) => yearlyCost(x, m[0]).total - yearlyCost(x, m[1]).total
   const base = saving(a)
   const rows = FIELDS.map((f) => {
     const lo = saving({ ...a, [f.key]: Math.max(f.min, a[f.key] * 0.5) })
@@ -197,13 +195,12 @@ export function ValueCasePage() {
   const current = a ?? (v ? defaults(v) : null)
   const m = v ? methods(v) : []
   const rows = current ? m.map((method) => ({ method, cost: yearlyCost(current, method) })) : []
-  const savingVsNone = rows.length ? rows[0].cost.total - rows[2].cost.total : null
-  const savingVsNaive = rows.length ? rows[1].cost.total - rows[2].cost.total : null
+  const savingVsNone = rows.length ? rows[0].cost.total - rows[1].cost.total : null
   return (
     <>
       <PageHeader
         title="Value case"
-        description="What the AI engine is worth in a year, compared with no monitoring and with a simple 3-sigma alert rule. Detection quality is measured; you set the business assumptions."
+        description="What the AI engine is worth in a year, compared with no monitoring. Detection quality is measured; business assumptions are adjustable."
       />
       {query.isPending ? (
         <Skeleton className="h-96 w-full" />
@@ -213,18 +210,17 @@ export function ValueCasePage() {
         v &&
         current && (
           <>
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatTile label="Yearly savings vs no monitoring" value={<CountUp value={savingVsNone} format={(x) => fmtMoney(x)} />} sub="estimated, with your assumptions" />
-              <StatTile label="Yearly savings vs 3-sigma rule" value={<CountUp value={savingVsNaive} format={(x) => fmtMoney(x)} />} sub="same data, simpler alerts" />
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <StatTile label="Yearly savings vs no monitoring" value={<CountUp value={savingVsNone} format={(x) => fmtMoney(x)} />} sub="estimated from the business assumptions" />
               <StatTile
                 label="Incidents caught"
-                value={`${fmtPercent(v.detection.engine.recall, 0)} vs ${fmtPercent(v.detection.three_sigma.recall, 0)}`}
-                sub="AI engine vs 3-sigma rule"
+                value={fmtPercent(v.detection.engine.recall, 0)}
+                sub="AI engine, labelled incidents"
               />
               <StatTile
                 label="Alerts that are real"
-                value={`${fmtPercent(v.detection.engine.precision, 0)} vs ${fmtPercent(v.detection.three_sigma.precision, 0)}`}
-                sub="AI engine vs 3-sigma rule"
+                value={fmtPercent(v.detection.engine.precision, 0)}
+                sub="AI engine alerts"
               />
             </section>
             <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
@@ -244,9 +240,9 @@ export function ValueCasePage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <SlidersHorizontalIcon className="size-4 text-muted-foreground" />
-                    Your assumptions
+                    Business assumptions
                   </CardTitle>
-                  <CardDescription>Move a slider: every figure updates instantly.</CardDescription>
+                  <CardDescription>Estimates behind the yearly figures. Adjust to match operations.</CardDescription>
                   <CardAction>
                     <Button variant="ghost" size="sm" onClick={() => setA(null)} disabled={!a}>
                       <RotateCcwIcon data-icon="inline-start" />
@@ -291,7 +287,7 @@ export function ValueCasePage() {
                     </li>
                     <li>
                       The AI engine caught <strong>{fmtPercent(v.detection.engine.recall, 0)}</strong> of labelled incidents with <strong>{fmtPercent(v.detection.engine.precision, 0)}</strong> of
-                      its alerts real; the 3-sigma rule caught {fmtPercent(v.detection.three_sigma.recall, 0)} with {fmtPercent(v.detection.three_sigma.precision, 0)} real.
+                      its alerts real.
                     </li>
                     <li>On merchants whose labels were hidden, the engine scored F1 {v.detection.engine.held_out_f1?.toFixed(2)} (1.00 = perfect).</li>
                     <li className="flex items-start gap-2 text-xs text-muted-foreground">

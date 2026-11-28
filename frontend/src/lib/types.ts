@@ -202,6 +202,11 @@ export interface Anomaly {
   anomaly_type: AnomalyType
   score: number
   criticality: Criticality
+  /** Predicted over the whole incident: share of detector evidence per official type. */
+  type_confidence?: number | null
+  type_scores?: Partial<Record<AnomalyType, number>> | null
+  /** Second type with a large share (mixed incident), if any. */
+  type_runner_up?: AnomalyType | null
   run_id?: string | null
   cutoff?: string | null
   engine_signal?: string | null
@@ -600,44 +605,6 @@ export interface InsightsStatus {
   forecast_targets: string[]
   xai_available: boolean
   forecast: { available: boolean; targets: string[]; built_at: string | null }
-}
-
-export interface ModelLab {
-  lab: {
-    detector_importance: { detector: string; label: string; mean_contribution: number; days_involved: number }[]
-    iforest_importance: { feature: string; label: string; mean_abs: number }[] | null
-    shap_available: boolean
-    dispersion_alpha: number
-    thresholds: { open: number; extend: number; hybrid: number; cold_start_extra: number; open_evidence: number }
-    signals: Record<string, { label: string; family: string; owner: string }>
-    holidays: Record<string, string>
-    merchant_days: number
-    flagged_days: number
-    first_date: string
-    last_date: string
-  } | null
-  evaluation: {
-    chosen_model: string
-    deep_weight: number
-    open_threshold: number
-    hybrid_threshold: number
-    train_metrics: Record<string, number>
-    pr_curve: { threshold: number; precision: number; recall: number }[]
-    recall_by_type: Record<string, { days: number; detected: number; recall: number; median_score: number }>
-    threshold_sweep: Record<string, number>[]
-    test_traps: Record<string, number | string | string[]>
-    alternatives: Record<string, { description: string; train: Record<string, number> }>
-    ablations: Record<string, { description?: string; train: Record<string, number> }>
-    blind_spots: string[]
-  } | null
-  holdout: { protocol: string; algorithms: Record<string, string>; [key: string]: unknown } | null
-  selection: {
-    anomaly?: { selected: string; selected_by: string; benchmark_test_oof?: Record<string, { train_f1: number; test_f1: number; pr_auc: number }>; [key: string]: unknown }
-    forecast?: { members: string[]; selected_by: string; rule: string; generalisation?: Record<string, Record<string, number | null>>; attribution?: string }
-  } | null
-  cleaning: { source: string; rows_raw: number; rows_clean: number; steps: { step: string; rows_affected: number; action: string; why: string }[] }[] | null
-  insights: InsightsStatus
-  card: ModelCard
 }
 
 /** An administrator who can receive critical-anomaly email alerts. */

@@ -28,6 +28,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { RootCausePanel } from "@/components/root-cause"
+import { TypePrediction } from "@/components/type-prediction"
 import { EngineExplainability } from "@/components/xai"
 import { Button } from "@/components/ui/button"
 import {
@@ -299,6 +300,7 @@ export function AnomalyDetailPage() {
         e && (
           <>
             <WhatHappened text={e.explanation} />
+            {a && <TypePrediction anomaly={a} />}
             {rootCause.data ? (
               <RootCausePanel data={rootCause.data} />
             ) : rootCause.isPending ? (

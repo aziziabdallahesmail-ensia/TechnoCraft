@@ -16,7 +16,7 @@ import {
   StaleBanner,
   TableSkeleton,
 } from "@/components/states"
-import { downloadCsv, ExportButton, Pager, rowProps } from "@/components/table-tools"
+import { downloadCsv, ExportButton, Pager, rowProps, ShowMore, useShowMore } from "@/components/table-tools"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -56,6 +56,7 @@ import {
   fmtDate,
   fmtInt,
   fmtMoney,
+  fmtPercent,
 } from "@/lib/format"
 import type { AnomalyType, Criticality } from "@/lib/types"
 
@@ -130,6 +131,8 @@ export function AnomaliesPage() {
         end_date: a.period.end_date,
         days: a.days,
         type: ANOMALY_TYPE_LABEL[a.anomaly_type],
+        type_confidence: a.type_confidence,
+        also_resembles: a.type_runner_up ? ANOMALY_TYPE_LABEL[a.type_runner_up] : "",
         criticality: a.criticality,
         score: a.score,
         estimated_impact_dzd: a.impact_dzd,
@@ -169,6 +172,7 @@ export function AnomaliesPage() {
       CRITICALITY_ORDER.indexOf(a.criticality) -
         CRITICALITY_ORDER.indexOf(b.criticality) || b.score - a.score
   )
+  const reveal = useShowMore(items, JSON.stringify([scoped, type, criticality, page]))
 
   return (
     <>
@@ -307,7 +311,7 @@ export function AnomaliesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((a) => (
+                  {reveal.visible.map((a) => (
                     <TableRow
                       key={a.id}
                       {...rowProps(() =>
@@ -329,7 +333,15 @@ export function AnomaliesPage() {
                           : ""}
                       </TableCell>
                       <TableCell>
-                        <AnomalyTypeBadge value={a.anomaly_type} />
+                        <div className="flex flex-col items-start gap-0.5">
+                          <AnomalyTypeBadge value={a.anomaly_type} />
+                          {a.type_confidence != null && (
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                              {fmtPercent(a.type_confidence, 0)} sure
+                              {a.type_runner_up ? ` · also ${ANOMALY_TYPE_LABEL[a.type_runner_up].toLowerCase()}` : ""}
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="max-w-96 text-sm whitespace-normal">
                         <span className="line-clamp-2 text-muted-foreground">{a.headline ?? "—"}</span>
@@ -344,7 +356,8 @@ export function AnomaliesPage() {
                 </TableBody>
               </Table>
             </div>
-            {data?.total != null && (
+            <ShowMore state={reveal} noun={data?.total != null && data.total > size ? "anomalies on this page" : "anomalies"} />
+            {data?.total != null && data.total > size && (
               <Pager
                 total={data.total}
                 page={page}

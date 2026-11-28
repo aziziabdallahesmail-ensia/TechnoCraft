@@ -25,7 +25,6 @@ import type {
   MerchantBrief,
   MerchantDetail,
   MerchantList,
-  ModelLab,
   NetworkIncidents,
   Operator,
   PipelineStatus,
@@ -352,7 +351,6 @@ export function createApi(token: string | null) {
         { target, ...(merchantId ? { merchant_id: merchantId } : {}) },
         signal
       ),
-    modelLab: (signal?: AbortSignal) => get<ModelLab>("/model/lab", undefined, signal),
     overview: (filters: ActivityFilters, signal?: AbortSignal) =>
       get<OverviewData>("/ops/overview", ops(filters, true), signal),
     rootCause: (filters: ActivityFilters, day: string | null, signal?: AbortSignal) =>

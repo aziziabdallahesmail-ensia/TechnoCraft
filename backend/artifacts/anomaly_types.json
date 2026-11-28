@@ -1,0 +1,235 @@
+{
+  "method": "evidence attribution over the whole incident (no weights fitted on labels)",
+  "labelled_incidents": 7,
+  "labelled_days": 31,
+  "incident_accuracy": 1.0,
+  "day_accuracy": 1.0,
+  "previous_rule_day_accuracy": 0.9032258064516129,
+  "confusion_incidents": {
+    "DROP_VOLUME": {
+      "DROP_VOLUME": 2,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 0
+    },
+    "INTERRUPTION": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 1,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 0
+    },
+    "SPIKE_AMOUNT": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 1,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 0
+    },
+    "SPIKE_DECLINED": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 2,
+      "ATYPICAL_SURGE": 0
+    },
+    "ATYPICAL_SURGE": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 1
+    }
+  },
+  "confusion_days_previous_rule": {
+    "DROP_VOLUME": {
+      "DROP_VOLUME": 8,
+      "INTERRUPTION": 2,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 1
+    },
+    "INTERRUPTION": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 6,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 0
+    },
+    "SPIKE_AMOUNT": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 4,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 0
+    },
+    "SPIKE_DECLINED": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 6,
+      "ATYPICAL_SURGE": 0
+    },
+    "ATYPICAL_SURGE": {
+      "DROP_VOLUME": 0,
+      "INTERRUPTION": 0,
+      "SPIKE_AMOUNT": 0,
+      "SPIKE_DECLINED": 0,
+      "ATYPICAL_SURGE": 4
+    }
+  },
+  "interruption_share_sensitivity": {
+    "0.2": 0.8571428571428571,
+    "0.3": 1.0,
+    "0.4": 1.0,
+    "0.5": 1.0,
+    "0.6": 1.0,
+    "0.7": 1.0,
+    "0.8": 1.0,
+    "0.9": 1.0,
+    "1.0": 1.0
+  },
+  "incidents": [
+    {
+      "incident": "LAB-001",
+      "merchant_id": "MER-1741",
+      "start": "2026-10-19",
+      "end": "2026-10-22",
+      "label": "SPIKE_AMOUNT",
+      "anomaly_type": "SPIKE_AMOUNT",
+      "type_confidence": 0.8401,
+      "type_scores": {
+        "DROP_VOLUME": 0.0168,
+        "INTERRUPTION": 0.0,
+        "SPIKE_AMOUNT": 0.8401,
+        "SPIKE_DECLINED": 0.0152,
+        "ATYPICAL_SURGE": 0.1279
+      },
+      "type_runner_up": null,
+      "silent_days": 0,
+      "typed_days": 4
+    },
+    {
+      "incident": "LAB-002",
+      "merchant_id": "MER-3470",
+      "start": "2026-10-24",
+      "end": "2026-10-24",
+      "label": "SPIKE_DECLINED",
+      "anomaly_type": "SPIKE_DECLINED",
+      "type_confidence": 0.6926,
+      "type_scores": {
+        "DROP_VOLUME": 0.0,
+        "INTERRUPTION": 0.0,
+        "SPIKE_AMOUNT": 0.0,
+        "SPIKE_DECLINED": 0.6926,
+        "ATYPICAL_SURGE": 0.3074
+      },
+      "type_runner_up": "ATYPICAL_SURGE",
+      "silent_days": 0,
+      "typed_days": 1
+    },
+    {
+      "incident": "LAB-003",
+      "merchant_id": "MER-3964",
+      "start": "2026-10-18",
+      "end": "2026-10-23",
+      "label": "INTERRUPTION",
+      "anomaly_type": "INTERRUPTION",
+      "type_confidence": 0.8685,
+      "type_scores": {
+        "DROP_VOLUME": 0.0,
+        "INTERRUPTION": 0.8685,
+        "SPIKE_AMOUNT": 0.0,
+        "SPIKE_DECLINED": 0.0,
+        "ATYPICAL_SURGE": 0.1315
+      },
+      "type_runner_up": null,
+      "silent_days": 6,
+      "typed_days": 6
+    },
+    {
+      "incident": "LAB-004",
+      "merchant_id": "MER-4705",
+      "start": "2026-10-20",
+      "end": "2026-10-23",
+      "label": "ATYPICAL_SURGE",
+      "anomaly_type": "ATYPICAL_SURGE",
+      "type_confidence": 0.9739,
+      "type_scores": {
+        "DROP_VOLUME": 0.0,
+        "INTERRUPTION": 0.0,
+        "SPIKE_AMOUNT": 0.0218,
+        "SPIKE_DECLINED": 0.0043,
+        "ATYPICAL_SURGE": 0.9739
+      },
+      "type_runner_up": null,
+      "silent_days": 0,
+      "typed_days": 4
+    },
+    {
+      "incident": "LAB-005",
+      "merchant_id": "MER-5940",
+      "start": "2026-10-17",
+      "end": "2026-10-21",
+      "label": "SPIKE_DECLINED",
+      "anomaly_type": "SPIKE_DECLINED",
+      "type_confidence": 0.872,
+      "type_scores": {
+        "DROP_VOLUME": 0.0092,
+        "INTERRUPTION": 0.0,
+        "SPIKE_AMOUNT": 0.0,
+        "SPIKE_DECLINED": 0.872,
+        "ATYPICAL_SURGE": 0.1188
+      },
+      "type_runner_up": null,
+      "silent_days": 0,
+      "typed_days": 5
+    },
+    {
+      "incident": "LAB-006",
+      "merchant_id": "MER-8410",
+      "start": "2026-10-22",
+      "end": "2026-10-24",
+      "label": "DROP_VOLUME",
+      "anomaly_type": "DROP_VOLUME",
+      "type_confidence": 0.7168,
+      "type_scores": {
+        "DROP_VOLUME": 0.7168,
+        "INTERRUPTION": 0.0,
+        "SPIKE_AMOUNT": 0.0,
+        "SPIKE_DECLINED": 0.0,
+        "ATYPICAL_SURGE": 0.2832
+      },
+      "type_runner_up": "ATYPICAL_SURGE",
+      "silent_days": 0,
+      "typed_days": 3
+    },
+    {
+      "incident": "LAB-007",
+      "merchant_id": "MER-9151",
+      "start": "2026-10-17",
+      "end": "2026-10-24",
+      "label": "DROP_VOLUME",
+      "anomaly_type": "DROP_VOLUME",
+      "type_confidence": 0.7688,
+      "type_scores": {
+        "DROP_VOLUME": 0.7688,
+        "INTERRUPTION": 0.0,
+        "SPIKE_AMOUNT": 0.0,
+        "SPIKE_DECLINED": 0.017,
+        "ATYPICAL_SURGE": 0.2142
+      },
+      "type_runner_up": null,
+      "silent_days": 2,
+      "typed_days": 8
+    }
+  ],
+  "engine_incidents": 32,
+  "engine_agreement_with_previous_rule": 1.0,
+  "engine_confidence": {
+    "median": 0.82015,
+    "min": 0.5414,
+    "mixed": 3
+  }
+}
