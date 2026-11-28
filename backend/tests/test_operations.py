@@ -57,6 +57,22 @@ def test_overview_applies_merchant_and_data_split_filters():
         assert only["kpis"]["current"]["transactions"] <= both["kpis"]["current"]["transactions"]
 
 
+def test_overview_split_without_dates_shows_that_splits_own_period():
+    scores = insights.scores()
+    for split, key in (("train", "train_period"), ("test", "test_period")):
+        ov = operations.overview(None, None, split=split)
+        days = scores[scores.split == split].date_str
+        period = ov["context"]["filters"]
+        assert (period["start_date"], period["end_date"]) == (days.min(), days.max())
+        assert ov["context"][key] == {"start_date": days.min(), "end_date": days.max()}
+        assert ov["kpis"]["current"]["transactions"] == int(
+            scores[scores.split == split].n_tx.sum()
+        )
+    # the evaluation period is compared with the historical days just before it
+    test = operations.overview(None, None, split="test")
+    assert test["kpis"]["previous"]["transactions"] > 0
+
+
 def test_overview_can_be_narrowed_to_merchants_matching_a_channel_or_status():
     everyone = operations.overview(None, None)
     chosen = {r["merchant_id"] for r in everyone["map"]["rows"][:3]}

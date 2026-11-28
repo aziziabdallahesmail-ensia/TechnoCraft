@@ -3,7 +3,10 @@
 
 import type { Context } from "@/lib/types"
 
-export type OpsContext = Context & { test_period?: { start_date: string; end_date: string } }
+export type OpsContext = Context & {
+  test_period?: { start_date: string; end_date: string }
+  train_period?: { start_date: string; end_date: string }
+}
 
 export interface OpsKpis {
   transactions: number
