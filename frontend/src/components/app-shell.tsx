@@ -1,5 +1,6 @@
 import {
   ActivityIcon,
+  BellRingIcon,
   ArrowLeftRightIcon,
   CalendarIcon,
   CoinsIcon,
@@ -58,6 +59,7 @@ const NAV = [
 const SYSTEM_NAV = [
   { to: "/model", label: "Model lab", icon: CpuIcon },
   { to: "/system", label: "Pipeline status", icon: ServerCogIcon },
+  { to: "/alerts", label: "Alerts", icon: BellRingIcon },
 ]
 
 // Collapsed rail: 40px buttons with centred 18px icons (rail width set on SidebarProvider).

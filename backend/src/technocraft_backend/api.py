@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
+from .alerts_routes import alerts_router
 from .analytics import AnalyticsDatabase
 from .assistant import AssistantService
 from .assistant_routes import assistant_router
@@ -70,11 +71,12 @@ def create_app(
     app.include_router(monitoring_router(settings, analytics_database, authenticate))
     app.include_router(profiling_router(settings, analytics_database, authenticate))
     app.include_router(assistant_router(assistant, authenticate))
+    app.include_router(alerts_router(settings, database, authenticate))
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
-            allow_methods=["GET", "POST"],
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
         )
 

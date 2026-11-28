@@ -26,6 +26,17 @@ x-backend: &backend
     DEBEZIUM_CONNECTOR_NAME: ${DEBEZIUM_CONNECTOR_NAME:-satim-postgres}
     DEBEZIUM_SLOT_NAME: ${DEBEZIUM_SLOT_NAME:-satim_backend}
     DEBEZIUM_PUBLICATION_NAME: ${DEBEZIUM_PUBLICATION_NAME:-satim_backend}
+    # Critical-anomaly email alerts. Defaults deliver to the local Mailpit inbox
+    # (http://127.0.0.1:8025); set SMTP_* in .env to use a real mail server.
+    ALERTS_ENABLED: ${ALERTS_ENABLED:-true}
+    ALERT_LOOKBACK_DAYS: ${ALERT_LOOKBACK_DAYS:-2}
+    SMTP_HOST: ${SMTP_HOST:-mailpit}
+    SMTP_PORT: ${SMTP_PORT:-1025}
+    SMTP_SECURITY: ${SMTP_SECURITY:-none}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    ALERT_SENDER: ${ALERT_SENDER:-SATIM Monitor <alerts@satim.local>}
+    CONSOLE_URL: ${CONSOLE_URL:-http://127.0.0.1:8080}
 
 services:
   postgres:
@@ -163,6 +174,12 @@ services:
       postgres: {condition: service_healthy}
     restart: unless-stopped
     stop_grace_period: 30s
+
+  # Local mail catcher: every alert email lands in its web inbox instead of real mailboxes.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+    restart: unless-stopped
 
   frontend:
     build: ./frontend
