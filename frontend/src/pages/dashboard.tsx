@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { PageHeader } from "@/components/app-shell"
 import { ExportReportButton } from "@/components/export-report-dialog"
 import { FilterBar } from "@/components/filter-bar"
-import { KpiCard } from "@/components/kpi"
+import { compareWith, KpiCard } from "@/components/kpi"
 import { GlowCard } from "@/components/motion"
 import { ExpectedChart, ExpectedLegend } from "@/components/ops-charts"
 import { ErrorState, StaleBanner } from "@/components/states"
@@ -15,7 +15,7 @@ import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from 
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApi } from "@/lib/auth"
 import { useFilterLink, useFilters } from "@/lib/filters"
-import { displayKey, fmtBigAmount, fmtInt, fmtMoney, fmtPercent } from "@/lib/format"
+import { displayKey, fmtBigAmount, fmtDate, fmtInt, fmtMoney, fmtPercent } from "@/lib/format"
 import type { OverviewData } from "@/lib/ops-types"
 import { cn } from "cn"
 
@@ -60,15 +60,15 @@ function SituationBanner({ data }: { data: OverviewData }) {
 }
 
 function Kpis({ data }: { data: OverviewData }) {
-  const { current: c, previous: p, change } = data.kpis
+  const { current: c, previous: p, change, comparison } = data.kpis
   const prev = `previous ${fmtInt(data.map.days.length)} days`
-  const pct = (v: number | null | undefined) => (v === null || v === undefined ? null : v * 100)
+  const cmp = (v: number | null | undefined, text: () => string) => compareWith(comparison, v, () => `${prev}: ${text()}`, fmtDate)
   return (
     <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Key indicators">
-      <KpiCard index={1} icon={ActivityIcon} label="Transactions" value={c.transactions} format={fmtInt} change={pct(change.transactions)} previous={`${prev}: ${fmtInt(p.transactions)}`} />
-      <KpiCard index={2} icon={BanknoteIcon} label="Accepted value" value={c.accepted_value} format={(v) => `${fmtBigAmount(v)} DZD`} change={pct(change.accepted_value)} goodDirection="up" previous={`${prev}: ${fmtBigAmount(p.accepted_value)} DZD`} />
-      <KpiCard index={3} icon={PercentIcon} label="Rejection rate" value={c.rejection_rate} format={(v) => fmtPercent(v)} change={pct(change.rejection_rate)} goodDirection="down" previous={`${prev}: ${fmtPercent(p.rejection_rate)}`} hint="Share of payments rejected by the network or the bank." />
-      <KpiCard index={4} icon={StoreIcon} label="Merchants with problems" value={c.merchants_affected} format={fmtInt} change={pct(change.merchants_affected)} goodDirection="down" previous={`${prev}: ${fmtInt(p.merchants_affected)}`} hint="Merchants with at least one day flagged as unusual by the AI engine." />
+      <KpiCard index={1} icon={ActivityIcon} label="Transactions" value={c.transactions} format={fmtInt} {...cmp(change.transactions, () => fmtInt(p?.transactions))} />
+      <KpiCard index={2} icon={BanknoteIcon} label="Accepted value" value={c.accepted_value} format={(v) => `${fmtBigAmount(v)} DZD`} {...cmp(change.accepted_value, () => `${fmtBigAmount(p?.accepted_value)} DZD`)} goodDirection="up" />
+      <KpiCard index={3} icon={PercentIcon} label="Rejection rate" value={c.rejection_rate} format={(v) => fmtPercent(v)} {...cmp(change.rejection_rate, () => fmtPercent(p?.rejection_rate))} goodDirection="down" hint="Share of payments rejected by the network or the bank." />
+      <KpiCard index={4} icon={StoreIcon} label="Merchants with problems" value={c.merchants_affected} format={fmtInt} {...cmp(change.merchants_affected, () => fmtInt(p?.merchants_affected))} goodDirection="down" hint="Merchants with at least one day flagged as unusual by the AI engine." />
     </section>
   )
 }

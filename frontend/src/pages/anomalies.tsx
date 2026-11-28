@@ -110,9 +110,9 @@ export function AnomaliesPage() {
   const [pageText, setPage] = useUrlState<string>("page", "1")
   const page = Math.max(1, Number(pageText) || 1)
   const size = 50
-  // engine period (default: evaluation period) shared with the Overview, so both screens agree
+  // engine period (default: whole dataset, or the chosen split's period) shared with the Overview, so both screens agree
   const ctx = useQuery({
-    queryKey: ["ops-overview", filters.start_date, filters.end_date, filters.merchant_category],
+    queryKey: ["ops-overview", filters.start_date, filters.end_date, filters.merchant_category, filters.source_split],
     queryFn: ({ signal }) => api.overview(filters, signal),
     placeholderData: keepPreviousData,
   })

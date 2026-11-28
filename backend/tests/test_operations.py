@@ -5,10 +5,14 @@ from datetime import date
 from technocraft_backend import insights, operations
 
 
-def test_overview_defaults_to_the_test_period_and_counts_flagged_days():
+def test_overview_defaults_to_the_whole_dataset_and_counts_flagged_days():
     ov = operations.overview(None, None)
     period = ov["context"]["filters"]
-    assert period["start_date"] == ov["context"]["test_period"]["start_date"]
+    coverage = ov["context"]["coverage"]
+    assert (period["start_date"], period["end_date"]) == (
+        coverage["start_date"],
+        coverage["end_date"],
+    )
     scores = insights.scores()
     rows = scores[
         (scores.date_str >= period["start_date"]) & (scores.date_str <= period["end_date"])
@@ -70,7 +74,18 @@ def test_overview_split_without_dates_shows_that_splits_own_period():
         )
     # the evaluation period is compared with the historical days just before it
     test = operations.overview(None, None, split="test")
+    assert test["kpis"]["comparison"]["available"]
     assert test["kpis"]["previous"]["transactions"] > 0
+
+
+def test_a_period_starting_with_the_data_has_no_comparison_instead_of_a_drop():
+    for split in ("train", None):
+        kpis = operations.overview(None, None, split=split)["kpis"]
+        assert kpis["comparison"]["available"] is False
+        assert kpis["previous"] is None
+        assert all(v is None for v in kpis["change"].values())
+    later = operations.overview(date(2026, 9, 15), date(2026, 9, 21))["kpis"]
+    assert later["comparison"]["available"] and later["previous"]["transactions"] > 0
 
 
 def test_overview_can_be_narrowed_to_merchants_matching_a_channel_or_status():

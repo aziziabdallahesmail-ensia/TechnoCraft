@@ -44,6 +44,21 @@ export function Delta({
   )
 }
 
+/**
+ * Delta props for a KPI card, or a note when the data has no earlier period of
+ * equal length (a period starting with the data: historical, whole dataset).
+ */
+export function compareWith(
+  comparison: { available: boolean; data_start: string } | undefined,
+  change: number | null | undefined,
+  previous: () => string,
+  dataStart: (iso: string) => string
+): { change?: number | null; previous?: string; note?: string } {
+  if (comparison && !comparison.available)
+    return { note: `No earlier data to compare · data starts ${dataStart(comparison.data_start)}` }
+  return { change: change === null || change === undefined ? null : change * 100, previous: previous() }
+}
+
 /** A stat tile: label, big animated number, delta vs previous period. */
 export function KpiCard({
   label,
@@ -52,6 +67,7 @@ export function KpiCard({
   fullValue,
   change,
   previous,
+  note,
   hint,
   goodDirection = "neutral",
   icon: Icon,
@@ -64,6 +80,8 @@ export function KpiCard({
   fullValue?: string
   change?: number | null
   previous?: string
+  /** Shown instead of the delta when there is nothing to compare with. */
+  note?: string
   hint?: string
   goodDirection?: "up" | "down" | "neutral"
   icon?: React.ComponentType<{ className?: string }>
@@ -96,6 +114,7 @@ export function KpiCard({
             vs previous
           </span>
         )}
+        {change === undefined && note && <span className="text-xs text-muted-foreground">{note}</span>}
       </CardContent>
     </GlowCard>
   )
