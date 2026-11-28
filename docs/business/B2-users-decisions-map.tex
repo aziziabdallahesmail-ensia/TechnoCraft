@@ -1,0 +1,116 @@
+\input{common}
+\hypersetup{pdftitle={B2 - Users and Decisions Map}}
+\begin{document}
+
+\deliverable{B2}{Users \& Decisions Map}{Who opens this platform, what decision do they take,
+and what must they see in the first 10 seconds? \emph{Must show up in:} the landing view
+layout and the navigation path through the dashboard.}
+
+\section{Who opens the platform, and what they decide}
+
+\small
+\begin{longtable}{@{}L{2.7cm}L{3.1cm}L{4.2cm}L{5.7cm}@{}}
+\toprule
+\textbf{User} & \textbf{When they open it} & \textbf{Decision they take} &
+\textbf{What they must see in the first 10 seconds} \\
+\midrule\endhead
+\bottomrule\endfoot
+\textbf{Monitoring analyst} (main user) & Start of shift, then several times a day; when an
+alert email arrives & Is anything wrong right now? Which incident is handled first, and who
+gets it? & One verdict (all quiet / watch / action needed) with a one-line headline; the top
+open incidents with owner and DZD at stake; network activity against its expected band. \\
+\textbf{Owner teams}: Gateway \& Authorization, Terminal \& Connectivity, Merchant
+Support / Relations & When an incident is assigned to them & Is this my problem, how big,
+and what do I do first? & The plain-language ``What happened'', the observed against usual
+value, the recommended action addressed to their team, the hours and channel involved. \\
+\textbf{Operations manager} & Daily or weekly review; before a meeting & Is the network
+healthy compared with last period? What do I report? & The four indicators with their trend
+against the previous period; a shareable PDF report with the same figures. \\
+\textbf{Management / business} & Monthly; budget decisions & Is monitoring worth its cost?
+& Yearly cost with and without the platform, and which assumption the result depends on. \\
+\textbf{Administrator} & Set-up and team changes & Who is warned, and by email? & The list
+of administrators receiving critical alerts and whether email delivery works. \\
+\end{longtable}
+\normalsize
+
+\section{The landing view: designed for the first 10 seconds}
+
+The \screen{Network overview} opens by default and is read top to bottom, from verdict to
+detail:
+
+\begin{enumerate}
+  \item \textbf{Verdict (second 1--3).} A situation banner with a coloured level and a single
+        headline and its most important detail. Today: ``Action needed --- 27 anomaly episodes
+        on 22 merchants (50 merchant-days), 6 of them critical'', then ``Network incident on
+        Thu 05 Nov: 25 merchants hit on E-commerce between 09:00 and 20:59 (88\,\% of
+        payments rejected vs 3\,\% usually)''. It switches to \emph{Action needed} as
+        soon as one critical episode or network incident exists (B1).
+  \item \textbf{Size of the problem (second 3--6).} Four indicators only: transactions,
+        accepted value (DZD), rejection rate, merchants with problems. Each shows its change
+        against the previous period and whether the change is good or bad.
+  \item \textbf{What to do (second 6--10).} \emph{Needs attention} lists the three most
+        important open incidents (rank from the triage formula in B1), each with its status,
+        owner team and DZD at stake. Each line opens the incident directly.
+  \item \textbf{Context (after 10 seconds).} Network activity against its expected band,
+        with holidays and days where three or more merchants were flagged.
+\end{enumerate}
+
+Deliberately \emph{not} on the landing view: raw transaction tables, model internals and
+configuration. They answer questions nobody asks in the first 10 seconds and live one click
+away.
+
+\section{Navigation path}
+
+\begin{center}
+\small
+\screen{Network overview} $\rightarrow$ \screen{Triage queue} $\rightarrow$
+\screen{Anomaly detail} $\rightarrow$ \screen{Merchant} / \screen{Transactions}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Analyst path.} The banner and \emph{Needs attention} both lead to the
+        \screen{Triage queue}: one strictly ranked list with first steps per incident.
+        Each incident opens its \screen{Anomaly detail} (what happened, observed against
+        usual, recommended action). From there the merchant, its day and its transactions
+        are one click away, and the filters travel with every link.
+  \item \textbf{Alert path.} A critical alert email contains the explanation and a
+        \emph{Review the anomaly} button that opens the same \screen{Anomaly detail}, so the
+        first screen after an email is the decision screen, not the dashboard.
+  \item \textbf{Network path.} When many merchants fail together, \screen{Network incidents}
+        groups them into one incident with its channel and hour window.
+  \item \textbf{Manager path.} \emph{Export report} on the overview produces the PDF with the
+        same filters; \screen{Value case} answers the cost question.
+  \item \textbf{Administrator path.} \screen{Alerts}, under Platform, manages who receives
+        critical emails.
+\end{itemize}
+
+The sidebar follows the same order of use: \emph{Network overview, Anomalies, Triage queue,
+Network incidents, Forecast, Merchants, Merchant profiling, Transactions, Value case}. The
+technical screens (\emph{Pipeline status, Alerts}) come last under \emph{Platform}.
+
+\begin{traceability}
+Verdict first, one headline & Situation banner on \screen{Network overview} &
+\src{frontend/src/pages/dashboard.tsx:38} (\texttt{SituationBanner}); level and headline
+rule \src{backend/src/technocraft_backend/operations.py:259} \\
+Four indicators with direction of ``good'' & KPI row on the overview &
+\src{frontend/src/pages/dashboard.tsx:62} (\texttt{Kpis}, \texttt{goodDirection}) \\
+Top 3 open incidents with owner and DZD & \emph{Needs attention} card &
+\src{frontend/src/pages/dashboard.tsx:76} (\texttt{NeedsAttention}: first 3 not resolved)
+\\
+Context after the verdict & Expected-activity chart &
+\src{frontend/src/pages/dashboard.tsx:117} (\texttt{NetworkExpected}) \\
+Overview $\rightarrow$ triage $\rightarrow$ detail path & Buttons ``Triage queue'' and
+``All''; incident links & \src{frontend/src/pages/dashboard.tsx} (links to
+\texttt{/triage}, \texttt{/anomalies/:id}); filters kept by \texttt{useFilterLink} in
+\src{frontend/src/lib/filters.ts} \\
+Alert email opens the decision screen & ``Review the anomaly'' button in alert emails &
+\src{backend/src/technocraft_backend/alerts.py} (\texttt{episode\_message}: link to
+\texttt{/anomalies/<id>}) \\
+Manager and business needs & \emph{Export report} button; \screen{Value case} page &
+\src{frontend/src/components/export-report-dialog.tsx};
+\src{frontend/src/pages/value-case.tsx} \\
+Sidebar ordered by frequency of use & Sidebar groups \emph{Monitoring} and \emph{Platform}
+& \src{frontend/src/components/app-shell.tsx:46} (\texttt{NAV}, \texttt{SYSTEM\_NAV}) \\
+\end{traceability}
+
+\end{document}

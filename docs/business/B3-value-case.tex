@@ -1,0 +1,139 @@
+\input{common}
+\hypersetup{pdftitle={B3 - Value Case}}
+\begin{document}
+\footnotesize
+\setlength{\parskip}{2pt}
+
+\deliverable{B3}{Value Case}{What is this platform worth to SATIM? Analyst review cost against
+missed outage and churn impact, with explicit assumptions. \emph{Must show up in:} the
+evaluation report and the final pitch.}
+
+\section{Model}
+
+For one year of incidents, each way of working (no monitoring, a $3\sigma$ rule, the AI
+engine) has three costs: \textbf{revenue lost while incidents last} (caught incidents last
+\emph{detection delay + days to fix}; missed ones last \emph{days unnoticed}; each
+incident-day risks \emph{money at stake} at the \emph{network revenue rate});
+\textbf{merchants lost (churn)} (each missed incident has a \emph{churn risk}; a merchant who
+leaves takes \emph{yearly payments} $\times$ revenue rate); and \textbf{analyst time} (every
+alert is reviewed: $\text{alerts} = \text{caught}/\text{precision}$, at \emph{time per alert}
+$\times$ \emph{cost per hour}).
+
+\[
+\text{Cost} = \underbrace{(\text{caught}\,(d + f) + \text{missed}\,u)\,L\,r}_{\text{revenue lost}}
++ \underbrace{\text{missed}\; c\; V\, r}_{\text{churn}}
++ \underbrace{\tfrac{\text{caught}}{\text{precision}}\, h\, w}_{\text{analyst time}}
+\]
+
+\section{Assumptions: measured or stated}
+
+\begin{longtable}{@{}L{4.6cm}L{2.2cm}L{1.6cm}L{6.3cm}@{}}
+\toprule
+\textbf{Input} & \textbf{Value} & \textbf{Kind} & \textbf{Source} \\
+\midrule\endhead
+\bottomrule\endfoot
+Incidents per year & 493 & Measured & 27 episodes / 20 days $\times$ 365 \\
+Money at stake per incident-day ($L$) & 123{,}000 DZD & Measured & 233{,}745 / 1.9 days \\
+Yearly payments per merchant ($V$) & 60\,M DZD & Measured & 5.93\,M/day $\times$ 365 / 36 \\
+Recall / precision / delay, engine & 1.00 / 0.97 / 0 d & Measured & Labelled training days (F1 0.968) \\
+Recall / precision / delay, $3\sigma$ & 0.35 / 0.28 / 1 d & Measured & Same days, same protocol \\
+Unnoticed incident lasts ($u$) & 7 days & \textbf{Assumed} & Until merchant calls / self-fixes \\
+Days to fix once detected ($f$) & 1 day & \textbf{Assumed} & Analyst + owner-team reaction \\
+Network revenue per DZD ($r$) & 1\,\% & \textbf{Assumed} & Interchange + fees; SATIM to confirm \\
+Churn risk after a miss ($c$) & 3\,\% & \textbf{Assumed} & Chance merchant leaves \\
+Analyst time per alert ($h$) & 0.5 h & \textbf{Assumed} & Review, true or false \\
+Analyst cost per hour ($w$) & 2{,}500 DZD & \textbf{Assumed} & Loaded cost \\
+\end{longtable}
+
+\section{How the cost is calculated}
+
+\textbf{Unit costs.} Incident-day $= L r = 123{,}000 \times 1\% = \textbf{1{,}230 DZD}$;
+missed incident $= c V r = 3\% \times 60\text{M} \times 1\% = \textbf{18{,}000 DZD}$;
+alert $= h w = 0.5 \times 2{,}500 = \textbf{1{,}250 DZD}$ (real or false).
+\textbf{Split the 493.} Caught $= 493 \times$ recall; missed $=$ rest; alerts $=$ caught /
+precision. \textbf{Incident-days.} Caught lasts $d+f$; missed lasts $u=7$ days.
+\textbf{Total} $=$ days $\times 1{,}230$ $+$ missed $\times 18{,}000$ $+$ alerts $\times 1{,}250$.
+
+\begin{longtable}{@{}L{4.2cm}L{3.3cm}L{3.6cm}L{3.6cm}@{}}
+\toprule
+\textbf{Step} & \textbf{No monitoring} & \textbf{$3\sigma$ rule} & \textbf{AI engine} \\
+\midrule\endhead
+\bottomrule\endfoot
+Recall / precision / delay & 0 / --- / --- & 0.355 / 0.275 / 1 d & 1.00 / 0.969 / 0 d \\
+Caught / missed incidents & 0 / 493 & 175 / 318 & 493 / 0 \\
+Incident-days & 493 $\times$ 7 = 3{,}451 & 175 $\times$ 2 + 318 $\times$ 7 = 2{,}577 & 493 $\times$ 1 = 493 \\
+\textbf{Revenue lost} & 4.24\,M & 3.17\,M & 0.61\,M \\
+\textbf{Churn} (missed $\times$ 18{,}000) & 8.87\,M & 5.73\,M & 0 \\
+Alerts (caught / precision) & 0 & 636 (461 false) & 509 (16 false) \\
+\textbf{Analyst time} & 0 & 0.80\,M & 0.64\,M \\
+\textbf{Total per year} & \textbf{13.12\,M DZD} & \textbf{9.69\,M DZD} & \textbf{1.24\,M DZD} \\
+\end{longtable}
+
+With no monitoring, churn dominates (every incident missed, 7 days). The $3\sigma$ rule
+catches a third but raises 461 false alerts. The engine catches all, same day, so revenue
+lost and churn almost vanish; what remains is one day of fixing per incident plus analyst
+time for 509 alerts. Saving $= 13.12 - 1.24 = \textbf{11.88\,M DZD/year}$.
+
+\section{Result: yearly cost of each way of working}
+
+\begin{center}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \textbf{Revenue lost} & \textbf{Churn} & \textbf{Analyst time} & \textbf{Total} & \textbf{False alarms} \\
+\midrule
+No monitoring & 4.24\,M & 8.87\,M & 0 & \textbf{13.12\,M DZD} & --- \\
+$3\sigma$ rule & 3.17\,M & 5.73\,M & 0.80\,M & \textbf{9.69\,M DZD} & 461 \\
+AI engine & 0.61\,M & 0 & 0.64\,M & \textbf{1.24\,M DZD} & 16 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The engine saves $\approx$\textbf{11.9\,M DZD/yr} vs.\ no monitoring and \textbf{8.4\,M DZD}
+vs.\ $3\sigma$. Analyst cost is small ($\approx$509 alerts/yr, 1.4/day, 16 false; $3\sigma$
+raises 636, 461 false, still missing two thirds). \textbf{Prudent version:} held-out F1
+(0.968) leaves 16 missed/year; total 1.63\,M DZD, saving still \textbf{11.5\,M DZD}.
+
+\section{Which assumption matters?}
+
+Each assumption moved $\pm$50\,\% (savings vs.\ no monitoring, base 11.9\,M DZD):
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Assumption} & \textbf{$-$50\,\%} & \textbf{+50\,\%} \\
+\midrule
+Network revenue per DZD & 5.6\,M & 18.1\,M \\
+Churn risk / yearly payments per merchant & 7.4\,M & 16.3\,M \\
+Money at stake per incident-day & 10.1\,M & 13.7\,M \\
+Days an unnoticed incident lasts & 9.8\,M & 14.0\,M \\
+Days to fix; analyst time; analyst cost & $\approx$12.2\,M & $\approx$11.6\,M \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The conclusion does not depend on analyst assumptions: review time barely moves the result.
+It depends mostly on SATIM's revenue rate and on churn. \textbf{Even with every uncertain
+assumption halved, the platform remains clearly worth more than it costs to operate.} The
+first figures to confirm with SATIM are the revenue rate and the churn risk.
+
+\section*{For the pitch}
+
+\emph{``On SATIM's own data, the engine caught every labelled incident with 97\,\% of its
+alerts being real, on the same day. At stated, adjustable assumptions, that is worth about
+12\,M DZD a year against no monitoring. Most of it comes from merchants not lost after an
+unnoticed outage, while analyst review costs about 1.4 alerts a day.''}
+
+\begin{traceability}
+Cost model & \screen{Value case} bars & \src{frontend/src/pages/value-case.tsx:37} \\
+Measured inputs, not typed by hand & ``What is measured'' card; default sliders &
+\src{backend/src/technocraft_backend/operations.py:686}; \src{frontend/src/pages/value-case.tsx:61} \\
+Stated assumptions, adjustable & ``Business assumptions'' sliders &
+\src{frontend/src/pages/value-case.tsx:49} \\
+Sensitivity $\pm$50\,\% & tornado chart & \src{frontend/src/pages/value-case.tsx} \\
+Money at stake per incident & impact on every anomaly / incident / alert &
+\src{backend/src/technocraft_backend/ml/pipeline/explain.py} \\
+Impact drives priority & \screen{Triage queue} order (impact weight 0.35) &
+\src{backend/src/technocraft_backend/ml/extensions/triage.py:22} \\
+\end{traceability}
+
+\end{document}

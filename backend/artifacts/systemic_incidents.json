@@ -1,0 +1,287 @@
+[
+ {
+  "incident_id": "SYS-20261105-ECOMMERCEC-DEC",
+  "kind": "CHANNEL_REJECTIONS",
+  "date": "2026-11-05",
+  "channel": "E-commerce (CIB / Edahabia)",
+  "category": null,
+  "hour_start": 9,
+  "hour_end": 20,
+  "network_evidence": 12.44,
+  "scan_llr": 189.15,
+  "tx_in_window": 69,
+  "declined_in_window": 61,
+  "rate_in_window": 0.8841,
+  "rate_outside_window": 0.0253,
+  "baseline_rate": 0.0301,
+  "merchants_impacted": 25,
+  "merchants_with_traffic": 30,
+  "members": [
+   {
+    "merchant_id": "MER-1741",
+    "tx_in_window": 5,
+    "declined_in_window": 5,
+    "member_evidence": 6.47,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-2729",
+    "tx_in_window": 4,
+    "declined_in_window": 4,
+    "member_evidence": 5.35,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-8904",
+    "tx_in_window": 4,
+    "declined_in_window": 4,
+    "member_evidence": 5.35,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-3470",
+    "tx_in_window": 3,
+    "declined_in_window": 3,
+    "member_evidence": 4.17,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-7422",
+    "tx_in_window": 3,
+    "declined_in_window": 3,
+    "member_evidence": 4.17,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-7669",
+    "tx_in_window": 3,
+    "declined_in_window": 3,
+    "member_evidence": 4.17,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-7916",
+    "tx_in_window": 3,
+    "declined_in_window": 3,
+    "member_evidence": 4.17,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-8163",
+    "tx_in_window": 3,
+    "declined_in_window": 3,
+    "member_evidence": 4.17,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-1494",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-2976",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-3964",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-4458",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-5199",
+    "tx_in_window": 4,
+    "declined_in_window": 2,
+    "member_evidence": 2.15,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-5446",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-5693",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-6187",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-6681",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-7175",
+    "tx_in_window": 3,
+    "declined_in_window": 2,
+    "member_evidence": 2.44,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-8657",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-9398",
+    "tx_in_window": 2,
+    "declined_in_window": 2,
+    "member_evidence": 2.9,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-1000",
+    "tx_in_window": 2,
+    "declined_in_window": 1,
+    "member_evidence": 1.23,
+    "impacted": false
+   },
+   {
+    "merchant_id": "MER-2235",
+    "tx_in_window": 2,
+    "declined_in_window": 1,
+    "member_evidence": 1.23,
+    "impacted": false
+   },
+   {
+    "merchant_id": "MER-2482",
+    "tx_in_window": 1,
+    "declined_in_window": 1,
+    "member_evidence": 1.52,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-3223",
+    "tx_in_window": 2,
+    "declined_in_window": 1,
+    "member_evidence": 1.23,
+    "impacted": false
+   },
+   {
+    "merchant_id": "MER-4211",
+    "tx_in_window": 1,
+    "declined_in_window": 1,
+    "member_evidence": 1.52,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-6060",
+    "tx_in_window": 1,
+    "declined_in_window": 1,
+    "member_evidence": 1.52,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-6928",
+    "tx_in_window": 1,
+    "declined_in_window": 1,
+    "member_evidence": 1.52,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-8410",
+    "tx_in_window": 2,
+    "declined_in_window": 1,
+    "member_evidence": 1.23,
+    "impacted": false
+   },
+   {
+    "merchant_id": "MER-9151",
+    "tx_in_window": 1,
+    "declined_in_window": 1,
+    "member_evidence": 1.52,
+    "impacted": true
+   },
+   {
+    "merchant_id": "MER-1247",
+    "tx_in_window": 1,
+    "declined_in_window": 0,
+    "member_evidence": -0.0,
+    "impacted": false
+   }
+  ],
+  "root_cause_hypothesis": "Rejections concentrated on the E-commerce (CIB / Edahabia) channel between 09:00 and 20:59 across 25 merchants of different categories -> most likely a shared gateway / authorisation-side issue, not merchant-side.",
+  "hourly": {
+   "declined": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    4,
+    6,
+    3,
+    3,
+    4,
+    4,
+    8,
+    5,
+    7,
+    7,
+    6,
+    4,
+    1,
+    0,
+    0
+   ],
+   "total": [
+    3,
+    6,
+    7,
+    7,
+    4,
+    10,
+    1,
+    8,
+    5,
+    5,
+    7,
+    3,
+    3,
+    4,
+    5,
+    9,
+    5,
+    9,
+    7,
+    6,
+    6,
+    17,
+    6,
+    5
+   ]
+  }
+ }
+]

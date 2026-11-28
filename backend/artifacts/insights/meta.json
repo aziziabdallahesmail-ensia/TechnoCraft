@@ -1,0 +1,1 @@
+{"built_at":"2026-11-27T14:29:03","source":"stored-artifacts","shap_available":false,"forecast_targets":["n_tx","amt_acc"],"forecast_built_at":"2026-11-27T19:47:46","forecast_members":["transformer","timestral_zero_shot"]}

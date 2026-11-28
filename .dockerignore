@@ -1,0 +1,13 @@
+# Context for backend/Dockerfile is the repository root. Only backend/ and data/ are needed.
+.git
+.env
+.env.*
+**/.venv*
+.runtime
+**/.pytest_cache
+**/.ruff_cache
+**/__pycache__
+*.pdf
+backend/tests
+docs
+frontend

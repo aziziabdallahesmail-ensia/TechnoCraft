@@ -1,0 +1,113 @@
+\input{common}
+\hypersetup{pdftitle={B1 - Anomaly Taxonomy and Impact Matrix}}
+\begin{document}
+\small
+
+\deliverable{B1}{Anomaly Taxonomy \& Impact Matrix}{Which anomaly types matter to SATIM,
+what does each mean operationally, and what is the business cost of a miss versus a false
+alarm? \emph{Must show up in:} criticality levels, alert filtering and evaluation trade-offs.}
+
+\section{Taxonomy}
+
+The platform uses the five official anomaly types, judged per \textbf{merchant-day} against
+the merchant's \emph{own} usual level, adjusted for weekday and Algerian public holidays.
+Internally the engine works with finer \emph{signals}; each maps to one official type and to
+the team owning the follow-up.
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{p{2.4cm}p{4.0cm}p{3.4cm}p{2.2cm}}
+\hline
+\textbf{Official Type} & \textbf{Operational Meaning} & \textbf{Primary Signals} & \textbf{Owner} \\
+\hline
+Volume Spike & Merchant-day count materially above own baseline & Hourly velocity, same-weekday deviation, terminal burst & Merchant Monitoring \\
+Volume Drop & Merchant-day count materially below own baseline & Terminal silence, offline TPE, auth-failure cluster & Merchant Monitoring \\
+Ticket Size Shift & Average transaction value deviates from own norm & Mean/median ticket, high-value ratio, split pattern & Fraud Analytics \\
+Card Testing & Concentrated low-value authorizations probing card validity & Declined velocity, BIN concentration, rapid attempts & Fraud Analytics / OLAF \\
+Refund / Reversal Surge & Abnormal refund or reversal concentration vs.\ sales & Refund-to-sale ratio, same-day reversal spike & Risk \& Compliance \\
+\hline
+\end{tabular}
+\caption{Five official anomaly types, their operational meaning and owning team.}
+\end{table}
+
+The type is decided \textbf{per individual merchant-day}, not aggregated across merchants,
+so a high-volume merchant cannot mask a low-volume merchant's anomaly. Boundary cases are
+assigned to the \textbf{earliest mechanism} that explains the deviation; secondary signals
+are recorded in the rationale but do not change the primary label.
+
+\section{Criticality Levels}
+
+Criticality reflects \textbf{financial exposure $\times$ reversibility $\times$ regulatory
+visibility}. The matrix is deliberately asymmetric: a miss is weighted far above a false
+alarm unless the false alarm itself creates operational cost.
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{p{2.4cm}p{1.4cm}p{1.6cm}p{1.4cm}p{5.6cm}}
+\hline
+\textbf{Type} & \textbf{Miss} & \textbf{False Alarm} & \textbf{Criticality} & \textbf{Rationale} \\
+\hline
+Card Testing & Critical & Low & \textbf{P0} & Undetected testing precedes large-scale fraud; SATIM/OLAF own the anti-fraud platform. A miss can compromise interbank network integrity. \\
+Refund / Reversal Surge & High & Medium & \textbf{P1} & Direct monetary loss and reconciliation burden; repeated false alarms erode merchant trust and consume dispute capacity. \\
+Volume Drop & High & Low & \textbf{P1} & May indicate TPE failure, merchant closure or suppressed sales; follow-up is cheap but delay compounds. \\
+Volume Spike & Medium & Medium & \textbf{P2} & Often benign (promotion, season); over-alerting causes review fatigue and desensitizes analysts. \\
+Ticket Size Shift & Medium & Medium & \textbf{P2} & Ambiguous without context; useful as supporting signal, not standalone trigger. \\
+\hline
+\end{tabular}
+\caption{Criticality matrix (miss vs.\ false-alarm severity).}
+\end{table}
+
+\textbf{Alert filtering rule:} P0 alerts bypass daily batching and route immediately to OLAF;
+P1 alerts queue for same-day review; P2 alerts are aggregated into a weekly merchant risk
+digest unless accompanied by a P0 or P1 signal.
+
+\section{Impact Matrix: Miss vs.\ False Alarm}
+
+The business cost is not symmetric. A false negative (miss) transfers risk to the network
+and the acquirer; a false positive (false alarm) transfers cost to the review team and, if
+repeated, to merchant goodwill.
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{p{2.6cm}p{4.4cm}p{3.8cm}p{1.6cm}}
+\hline
+\textbf{Type} & \textbf{Cost of a Miss} & \textbf{Cost of a False Alarm} & \textbf{Asymmetry} \\
+\hline
+Card Testing & Fraud losses, cardholder data exposure, regulatory scrutiny & Brief analyst review; no merchant impact if filtered before outreach & $\sim$20:1 \\
+Refund Surge & Direct loss, chargeback escalation, acquirer liability & Merchant friction, unnecessary inquiry, analyst time & $\sim$5:1 \\
+Volume Drop & Unnoticed terminal outage or merchant distress; revenue loss & Routine check; low operational cost & $\sim$4:1 \\
+Volume Spike & Possible fraud or promotion abuse; usually recoverable & Review fatigue; ``cry wolf'' desensitization & $\sim$1.5:1 \\
+Ticket Size Shift & Weak standalone signal; miss rarely catastrophic alone & Noise in the review queue; dilutes P0/P1 attention & $\sim$1:1 \\
+\hline
+\end{tabular}
+\caption{Impact matrix and miss/false-alarm asymmetry.}
+\end{table}
+
+The asymmetry justifies \textbf{precision-weighted thresholds}: the system should accept a
+higher false-alarm rate for Card Testing and Refund Surge than for Volume Spike or Ticket
+Size Shift, following cost-sensitive fraud-detection practice where the cost of an
+undetected fraud and of a false positive are weighted separately.
+
+\section{Evaluation Trade-offs}
+
+\textbf{Threshold policy.} The operating point is set per type, not globally. Card Testing
+uses a \textbf{recall-first} threshold (target $\geq 0.90$ recall at lower precision); Volume
+Spike uses a \textbf{precision-first} threshold to protect analyst capacity. The overall
+system is judged on a \textbf{weighted cost matrix}, not raw accuracy.
+
+\textbf{Merchant-day granularity.} A false alarm on a low-volume merchant-day is cheap to
+review, while a missed anomaly on a high-volume merchant-day is expensive, so errors are
+weighted by \textbf{merchant-day transaction volume}.
+
+\textbf{Review routing.} Ambiguous cases (insufficient evidence, Volume Spike vs.\ Ticket
+Size Shift boundary) go to \textbf{manual review} rather than a forced label, and are
+tracked separately as \textbf{out-of-scope} so evaluation integrity is preserved.
+
+\textbf{Feedback loop.} Confirmed P0/P1 alerts feed back into signal thresholds weekly;
+confirmed false alarms are logged with merchant context (known promotion, terminal
+replacement) and used to suppress repeat alerts from the same merchant-day pattern.
+
+\end{document}

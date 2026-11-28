@@ -1,0 +1,377 @@
+% D4 Technical Documentation: chosen stack with justifications and timestamped Decision Log.
+% Companion to docs/architecture.md (system architecture) and docs/models/ARCHITECTURE.md
+% (module interactions). Compile with: pdflatex stack-and-decision-log.tex (twice).
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{array,booktabs,longtable,tabularx}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+
+\definecolor{satimred}{HTML}{B3121A}
+\definecolor{rowgrey}{HTML}{F4F4F2}
+\definecolor{muted}{HTML}{5F5F5F}
+
+\newcommand{\commit}[1]{\texttt{\small #1}}
+\newcommand{\phase}[1]{%
+  \multicolumn{4}{@{}l}{\rule{0pt}{3.2ex}\textbf{\color{satimred}#1}}\\[0.4ex]}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlist{nosep,leftmargin=1.2em}
+\renewcommand{\arraystretch}{1.25}
+
+\hypersetup{pdftitle={TechnoCraft - Chosen Stack and Decision Log},
+            pdfauthor={TechnoCraft team}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Chosen Stack and Decision Log}\\[0.6ex]
+  {\large TechnoCraft --- SATIM payment anomaly monitoring platform}\\[0.4ex]
+  {\color{muted} D4 Technical Documentation \textperiodcentered{} 28 November 2026}
+\end{center}
+
+\section*{Scope}
+
+This document completes the D4 deliverable. The system architecture and module
+interactions are described in \texttt{docs/architecture.md} and
+\texttt{docs/models/ARCHITECTURE.md}. Here we give \textbf{(1)}~the technology chosen for
+each layer and why, and \textbf{(2)}~a timestamped log of the decisions that shaped the
+platform.
+
+Four principles guided every choice:
+\begin{itemize}
+  \item \textbf{One command, reproducible.} \texttt{docker compose up -d --build --wait} starts
+        the whole platform. Every dependency and image is pinned to an exact version
+        (\texttt{uv.lock}, \texttt{package-lock.json}).
+  \item \textbf{Privacy by construction.} Card identifiers are dropped or hashed at
+        ingestion. No API, report, email or assistant answer can expose them.
+  \item \textbf{Numbers come from the backend.} The console, the PDF report and the alerts
+        only display figures computed by the backend from the cleaned data, so they always agree.
+  \item \textbf{Explainable over opaque.} Detection is a statistical evidence engine whose
+        decisions can be decomposed exactly, not a black-box classifier.
+\end{itemize}
+
+\section{Chosen stack}
+
+Versions are those pinned in the repository on 28 November 2026.
+
+\small
+\begin{longtable}{@{}L{2.6cm}L{4.1cm}L{10cm}@{}}
+\toprule
+\textbf{Layer} & \textbf{Choice} & \textbf{Justification} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Layer} & \textbf{Choice} & \textbf{Justification} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+Database &
+PostgreSQL 16.6 (Docker) &
+One engine for source records, cleaned data, detection results, the feature store and
+alerts. It supports logical replication (needed by CDC), exact \texttt{numeric} amounts and
+roles for least-privilege access. It runs locally because the hosted alternative could not
+provide replication over IPv4 (decision 05). \\
+
+Change data capture &
+Debezium 3.3 + Apache Kafka 4.1 (KRaft) &
+Debezium takes an initial snapshot and then streams every insert and update. Kafka retains
+the stream, so it can be replayed into a new preprocessing version. Late or corrected
+transactions are therefore processed automatically, with no polling or custom queue. \\
+
+Feature store &
+Feast 0.68 on PostgreSQL &
+The same versioned features serve the dashboard and the detection model (historical
+retrieval is the model's actual input). Using PostgreSQL for the offline, online and
+registry stores avoids a separate Redis. \\
+
+Backend API &
+Python 3.12, FastAPI 0.165, Pydantic 2.14, SQLModel, psycopg 3 &
+One language for the API and the AI engine. Typed request and response contracts validate
+every filter and make the API self-documenting. psycopg 3 gives connection pooling and
+native PostgreSQL types. Dependencies are locked with \texttt{uv}. \\
+
+Anomaly detection &
+Statistical evidence engine (pandas, NumPy, SciPy) with Isolation Forest (scikit-learn) and
+a PyTorch deep ensemble as supporting signals &
+Only 7 labelled episodes exist, too few for supervised learning. Negative-binomial,
+beta-binomial and log-normal tests against a robust per-merchant baseline reached F1 0.93
+on the training labels, against 0.44 for LightGBM, 0.61 for Isolation Forest alone and 0.31
+for a 3$\sigma$ rule (decision 12). \\
+
+Forecasting \& typing &
+LightGBM 4.7 quantile model, split-conformal calibration; SHAP 0.51 &
+One global model fits short merchant series (54--74 points) better than per-merchant
+models: WAPE 0.25 against 0.33 for the seasonal baseline. TreeSHAP explains every forecast
+and score exactly. \\
+
+Merchant profiling &
+tslearn 0.10 (DTW k-means) &
+Dynamic time warping groups merchants by the shape of their activity even when peaks are
+shifted by a day, which Euclidean k-means cannot do. \\
+
+Dashboard assistant &
+LangChain 1.5 + Google Gemini, sqlglot 30 &
+Answers questions in English, French and Darija. Generated SQL is parsed with sqlglot and
+runs under a dedicated read-only login that can only read approved views. Card data and raw
+source rows are not reachable (decision 22). Disabled by default. \\
+
+PDF report &
+ReportLab 5.1 &
+Pure Python, so no browser or LaTeX is needed in the container. It draws vector charts and
+embeds the console font, producing an A4 report from the same backend figures as the
+dashboard. \\
+
+Email alerts &
+Python \texttt{smtplib} (any SMTP server); Mailpit 1.33 locally &
+No new dependency or vendor lock-in: any SMTP server works (SATIM's own, Gmail,
+Brevo\ldots). Mailpit catches every email locally, so testing never reaches real
+mailboxes. \\
+
+Frontend &
+React 19, TypeScript 6, Vite 8, Tailwind 4, shadcn/ui on Base UI, TanStack Query 5,
+Recharts 3, React Router 7 &
+An operator console needs no server rendering, so a static single-page app served by nginx
+is the simplest deployment. Base UI gives accessible primitives. TanStack Query handles
+caching, background refresh and stale states. Filters live in the URL, so views can be
+shared. \\
+
+Serving \& deployment &
+Docker Compose, nginx 1.27, uv 0.12 &
+nginx serves the app and proxies \texttt{/api} on the same origin, so no CORS is needed and
+the API stays bound to localhost. A one-shot \texttt{initialize} service creates the schema,
+loads data and registers the connector in the right order. Heavy ML dependencies are
+isolated in separate \texttt{detection} and \texttt{profiling} images. \\
+
+Quality &
+pytest, Ruff, ESLint, Prettier, TypeScript strict &
+Integration tests run against a disposable PostgreSQL database. Lint and format checks
+cover both code bases. \\
+\end{longtable}
+\normalsize
+
+\section{Decision log}
+
+Each entry gives the decision, the main alternatives rejected and the evidence. The
+\textbf{timestamp} is the commit that introduced the decision into the repository
+(\texttt{git show <commit>}), in Algiers time (UTC+1). The model decisions (entries 12--16)
+were made while developing the AI engine and entered the repository with it. Their detailed
+records are in \texttt{docs/models/DECISION\_LOG.md}. Superseded decisions are kept and
+marked.
+
+\small
+\begin{longtable}{@{}L{0.6cm}L{2.0cm}L{11.3cm}L{2.6cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Timestamp} & \textbf{Decision, evidence} \emph{(alternatives rejected)} &
+\textbf{Commit} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Timestamp} & \textbf{Decision, evidence} \emph{(alternatives rejected)} &
+\textbf{Commit} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+
+\phase{Data pipeline}
+01 & 2026-11-27 00:53 &
+\textbf{Ingest through Debezium CDC and Kafka.} An initial snapshot, then continuous capture
+with replay, so late and corrected records are handled.
+\emph{(Custom queue; PGMQ; separate CSV backfill.)} &
+\commit{19fd50f} \\
+
+02 & 2026-11-27 00:53 &
+\textbf{Exact amounts end to end.} Amounts travel as decimal strings and are stored as
+\texttt{numeric}; only the model-facing feature becomes \texttt{float64}.
+\emph{(Float transport.)} &
+\commit{19fd50f} \\
+
+03 & 2026-11-27 00:53 &
+\textbf{Frozen, versioned preprocessing.} Category vocabularies (with missing and unknown
+buckets) and the imputation median are fitted once on the training rows. New values go to
+the unknown bucket; a new artifact version is required to refit. Naive timestamps are read
+as Africa/Algiers time.
+\emph{(Refit on arrival; UTC interpretation.)} &
+\commit{19fd50f} \\
+
+04 & 2026-11-27 00:53 &
+\textbf{Feast keyed by transaction; one writer; offsets committed after persistence.}
+This makes recovery idempotent and prevents a merchant's latest transaction from
+overwriting earlier features.
+\emph{(Merchant entity; concurrent writers; early offset commits.)} &
+\commit{19fd50f} \\
+
+05 & 2026-11-27 02:51 &
+\textbf{Local Docker PostgreSQL instead of hosted Supabase.} The hosted database was only
+reachable over IPv6, which blocked the CDC connection. Supersedes the hosted-deployment
+choices. &
+\commit{c9ee71b} \\
+
+06 & 2026-11-27 02:51 &
+\textbf{FastAPI + SQLModel; metrics computed from canonical cleaned records.} Each response
+reads a repeatable-read snapshot of one preprocessing version. Verified on the full official
+data: 24{,}429 transactions consistent across summary, trends and breakdowns.
+\emph{(Raw SQL handlers; metrics on raw rows.)} &
+\commit{c9ee71b} \\
+
+07 & 2026-11-27 02:51 &
+\textbf{One local API token instead of remote JWT identity}, validated without network
+calls; a one-shot initializer orders startup; end-to-end tests use an isolated database and
+stream namespace. \emph{(Supabase JWT; manual setup.)} &
+\commit{c9ee71b} \\
+
+\phase{Operator console}
+08 & 2026-11-27 04:51 &
+\textbf{Vite + React single-page app with shadcn/Base UI, served by nginx with a same-origin
+\texttt{/api} proxy.} No server rendering or SEO is needed, and the proxy removes CORS.
+\emph{(Next.js; cross-origin API.)} &
+\commit{3e6ba90} \\
+
+09 & 2026-11-27 04:51 &
+\textbf{Filters in the URL; colour-vision-safe palette; dark card layout in Montserrat.}
+Views survive reloads and can be shared; status colours always come with an icon and a
+label. \emph{(Component state; default grey theme.)} &
+\commit{3e6ba90} \\
+
+10 & 2026-11-27 04:51 &
+\textbf{Repository split into \texttt{backend/} and \texttt{frontend/}}, with the official
+CSVs left untouched in a shared \texttt{data/} folder. &
+\commit{3e6ba90} \\
+
+11 & 2026-11-27 16:25 &
+\textbf{Per-screen filters, with drill-down links carrying their context.} Operators found a
+filter set on the overview unexpectedly applied on other screens.
+\emph{(One global filter set.)} &
+\commit{b135eb8} \\
+
+\phase{AI engine}
+12 & 2026-11-27 05:35 &
+\textbf{Label-free statistical evidence engine at merchant-day level; labels only choose the
+threshold and validate.} The engine tests each day against a robust median of the
+merchant's last 28 normal days (adjusted for weekday and the Algerian holiday calendar),
+pools evidence over 2--4 days and uses hysteresis thresholds. F1 0.93 on the training labels,
+against 0.44 for supervised LightGBM, 0.61 for Isolation Forest and 0.31 for a 3$\sigma$
+rule. \emph{(Supervised classifier; rules; transaction or hourly units.)} &
+\commit{9380c0d} \newline D-001--008 \\
+
+13 & 2026-11-27 05:35 &
+\textbf{Network incident layer.} Channel-wide rejection incidents are detected and located by
+hour, then merged into one incident. On 5 Nov, e-commerce rejections reached 88\% between
+09:00 and 20:59 across 25 merchants, which is weak evidence per merchant but certain at
+network level. &
+\commit{9380c0d} \newline D-009 \\
+
+14 & 2026-11-27 05:35 &
+\textbf{Forecasting with a global LightGBM quantile model and conformal calibration.}
+WAPE 0.25 against 0.33 for the naive baseline; 80\% interval coverage corrected from 0.71 to
+0.80. \emph{(Per-merchant ETS; seasonal naive.)} &
+\commit{9380c0d} \newline D-012 \\
+
+15 & 2026-11-27 05:35 &
+\textbf{Exact explainability and privacy by construction.} Exact Shapley values of the score
+over the detectors (additivity error below $10^{-6}$), TreeSHAP and a decision trace for
+every day. \texttt{masked\_pan} is hashed and dropped during cleaning.
+\emph{(Text-only or surrogate explanations.)} &
+\commit{9380c0d} \newline D-014, D-016 \\
+
+16 & 2026-11-27 05:35 &
+\textbf{Threshold learned from labels, guarded against leakage.} The opening threshold is the
+centre of the F1 plateau (55); the onset and gap-bridging rules can only extend existing
+episodes. Out-of-fold F1 on hidden merchants 0.951, episode precision 1.00. Tests prove the
+scores are identical with or without labels. &
+\commit{9380c0d} \newline D-017 \\
+
+17 & 2026-11-27 11:06 &
+\textbf{Merchant profiling by DTW k-means} (Sakoe--Chiba radius 2, three initializations,
+silhouette selection), run by a background worker.
+\emph{(Euclidean k-means.)} &
+\commit{6e3d6b4} \\
+
+18 & 2026-11-27 15:33 &
+\textbf{Live detection on completed days.} Each Algiers day is scored once it closes (after a
+5-minute grace period), in an isolated process, using Feast historical retrieval as the
+model input. The training reference is frozen with a checksum. Results are stored atomically
+and versioned in PostgreSQL. Supersedes serving the anomaly list from files only.
+\emph{(Partial-day scoring; automatic retraining.)} &
+\commit{04b7c02} \\
+
+19 & 2026-11-27 16:37 &
+\textbf{Operator insights served read-only from exported engine artifacts.} Triage, network
+incidents, forecast, merchant brief and per-day explanations are exported to files and served
+by read-only endpoints, so the API image needs no ML stack.
+\emph{(Recompute in the API; port the original UI.)} &
+\commit{c092547} \\
+
+20 & 2026-11-28 00:34 &
+\textbf{Anomaly type predicted per incident, not per day.} Each detector's evidence is
+attributed to the type it measures. Day-by-day typing mislabelled 3 of the 31 labelled days. &
+\commit{4ad89e6} \\
+
+\phase{Operator features}
+21 & 2026-11-27 18:26 &
+\textbf{Dashboard assistant with LangChain + Gemini over restricted views.} Generated SQL is
+validated by sqlglot and runs under a dedicated login whose privileges are checked at startup;
+card data and raw rows are excluded. Supersedes the model-side choice of a local-only
+assistant. \emph{(Deterministic parser only.)} &
+\commit{dcd2922} \\
+
+22 & 2026-11-27 21:24 &
+\textbf{Network overview computed from the engine's merchant-day scores}, with the default
+anomaly source set to the engine artifacts. One live-detection test still assumes the
+database default and is tracked as open. &
+\commit{b5ab54a} \\
+
+23 & 2026-11-27 21:51 &
+\textbf{PDF report generated in the backend with ReportLab}: vector charts, the console's
+font and colours, multi-value filters and selectable sections, computed by the same services
+as the dashboard. \emph{(Browser print; client-side PDF; matplotlib.)} &
+\commit{3e8bd33} \\
+
+24 & 2026-11-28 01:07 &
+\textbf{Critical-only email alerts sent by the detection worker over SMTP.} Administrator
+accounts live in a table the assistant cannot read. Each episode is emailed once under a
+stable key, only if recent; several new episodes share one summary email; failed sends are
+retried; Mailpit catches mail locally.
+\emph{(Email every anomaly; external notification service.)} &
+\commit{bb21bf4} \\
+
+25 & 2026-11-28 01:57 &
+\textbf{Retrying, HTTPS-based package install in the detection image.} The Debian mirror
+dropped plain-HTTP connections intermittently on the team's network. &
+\commit{ea1b487} \\
+
+26 & 2026-11-28 02:26 &
+\textbf{All console filters restored on the overview.} Merchant and data split filter the
+engine scores directly. Channel and status narrow the page to merchants with matching
+transactions in the official files, because a merchant-day score cannot be split by
+channel; a note says so. The assistant panel became resizable, like the transaction panel.
+\emph{(Hide channel and status.)} &
+\commit{ae7a572} \\
+
+27 & 2026-11-28 02:48 &
+\textbf{One alert email per administrator.} Recipients no longer see each other's
+addresses, single-recipient messages are filtered less, and one bad address no longer blocks
+the others. \emph{(One message to all recipients.)} &
+\commit{87a47a9} \\
+\end{longtable}
+\normalsize
+
+\section*{Open points}
+\begin{itemize}
+  \item Email deliverability: alerts are sent from a Gmail account. Production should use a
+        SATIM domain with SPF, DKIM and DMARC.
+  \item The live-detection test that assumes the \texttt{database} default (entry 22) must be
+        updated or the default revisited.
+  \item The triage priority weights (entry 19, model D-015) should be calibrated with SATIM's
+        impact matrix.
+\end{itemize}
+
+\end{document}

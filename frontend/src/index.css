@@ -1,0 +1,246 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/montserrat";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Montserrat Variable', 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'Montserrat Variable', 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-status-good: var(--status-good);
+    --color-status-warning: var(--status-warning);
+    --color-status-serious: var(--status-serious);
+    --color-status-critical: var(--status-critical);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-tile: var(--tile);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Palette: near-black canvas, raised graphite cards, vivid green for data,
+ * deep SATIM red for actions/alerts. Light mode keeps the same accents.
+ */
+:root {
+    --background: #f4f4f2;
+    --foreground: #111111;
+    --card: #ffffff;
+    --card-foreground: #111111;
+    --tile: #f4f4f2;
+    --popover: #ffffff;
+    --popover-foreground: #111111;
+    --primary: #b3121a;
+    --primary-foreground: #ffffff;
+    --secondary: #ececea;
+    --secondary-foreground: #1a1a1a;
+    --muted: #ececea;
+    --muted-foreground: #5f5f5f;
+    --accent: #ececea;
+    --accent-foreground: #111111;
+    --destructive: #c81e1e;
+    --border: rgb(0 0 0 / 0.08);
+    --input: rgb(0 0 0 / 0.14);
+    --ring: rgb(179 18 26 / 0.55);
+    --chart-1: #4c9a0a;
+    --chart-2: #f47230;
+    --chart-3: #00b894;
+    --chart-4: #f2a600;
+    --chart-5: #ee7fac;
+    --radius: 0.7rem;
+    --status-good: #2f9e0f;
+    --status-warning: #e09b00;
+    --status-serious: #f18a59;
+    --status-critical: #d4252c;
+    --sidebar: #fafaf8;
+    --sidebar-foreground: #111111;
+    --sidebar-primary: #b3121a;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #ececea;
+    --sidebar-accent-foreground: #111111;
+    --sidebar-border: rgb(0 0 0 / 0.07);
+    --sidebar-ring: rgb(179 18 26 / 0.55);
+}
+
+.dark {
+    --background: #0a0a0a;
+    --foreground: #f2f2f2;
+    --card: #141414;
+    --card-foreground: #f2f2f2;
+    --tile: #1c1c1c;
+    --popover: #181818;
+    --popover-foreground: #f2f2f2;
+    --primary: #b3121a;
+    --primary-foreground: #ffffff;
+    --secondary: #1f1f1f;
+    --secondary-foreground: #f2f2f2;
+    --muted: #1f1f1f;
+    --muted-foreground: #a1a1a1;
+    --accent: #222222;
+    --accent-foreground: #f2f2f2;
+    --destructive: #ef4444;
+    --border: rgb(255 255 255 / 0.075);
+    --input: rgb(255 255 255 / 0.12);
+    --ring: rgb(220 38 46 / 0.6);
+    --chart-1: #7ed321;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --chart-5: #e24d8b;
+    --status-good: #6cc417;
+    --status-warning: #fbb315;
+    --status-serious: #f18a59;
+    --status-critical: #e5373f;
+    --sidebar: #0d0d0d;
+    --sidebar-foreground: #f2f2f2;
+    --sidebar-primary: #b3121a;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #1c1c1c;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgb(255 255 255 / 0.06);
+    --sidebar-ring: rgb(220 38 46 / 0.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* Scale the whole interface up on laptop/desktop screens (15.6" ≈ 1366–1536 CSS px). */
+  html {
+    @apply font-sans;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+  @media (min-width: 1280px) {
+    html { font-size: 17px; }
+  }
+  @media (min-width: 1700px) {
+    html { font-size: 18px; }
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  ::selection {
+    background: rgb(179 18 26 / 0.45);
+    color: #fff;
+  }
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+/* Staggered entrance: set style={{ "--i": n }} on each card. */
+.animate-rise {
+  animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@keyframes grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.animate-grow-y {
+  transform-origin: bottom;
+  animation: grow-y 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms + 150ms);
+}
+
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.animate-grow-x {
+  transform-origin: left;
+  animation: grow-x 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms + 200ms);
+}
+
+/* Heartbeat trace that travels along the "live" pulse line. */
+@keyframes trace {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -240; }
+}
+.animate-trace {
+  stroke-dasharray: 60 180;
+  animation: trace 2.4s linear infinite;
+}
+
+@keyframes ping-soft {
+  0% { transform: scale(1); opacity: 0.7; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+.animate-ping-soft {
+  animation: ping-soft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Subtle light sweep across a card on hover. */
+.card-glow {
+  position: relative;
+  isolation: isolate;
+}
+.card-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, -20%), rgb(255 255 255 / 0.05), transparent 45%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  z-index: -1;
+}
+.card-glow:hover::before {
+  opacity: 1;
+}
+.card-glow:hover {
+  border-color: rgb(0 0 0 / 0.14);
+}
+.dark .card-glow:hover {
+  border-color: rgb(255 255 255 / 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise, .animate-grow-y, .animate-grow-x, .animate-trace, .animate-ping-soft {
+    animation: none !important;
+  }
+}
